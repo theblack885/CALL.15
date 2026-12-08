@@ -29,7 +29,7 @@ data class Msg(
     val id: String,
     val from: String,
     val to: String,
-    val type: String,       // text, image, video, file
+    val type: String,       // text, image, video, file, voice
     val text: String,
     val name: String,
     val mime: String,
@@ -39,8 +39,14 @@ data class Msg(
     val thumb: String,
     val fromName: String,
     val ts: Long,
-    val pending: Boolean
+    val pending: Boolean,
+    val edited: Boolean,
+    val deleted: Boolean,
+    val reply: String,
+    val dur: Long
 )
+
+data class Group(val id: String, val name: String, val members: List<String>)
 
 object ChatRepo {
     const val MAX_BYTES = 8 * 1024 * 1024
@@ -51,14 +57,23 @@ object ChatRepo {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
     private var started = false
+    private val groupListeners = HashSet<String>()
 
     val all = mutableStateMapOf<String, Msg>()
+    val groups = mutableStateMapOf<String, Group>()
     val uploads = mutableStateMapOf<String, Upload>()
     val readTick = mutableIntStateOf(0)
     @Volatile var activePeer = ""
 
     private fun db() = FirebaseFirestore.getInstance()
     private fun me() = Prefs.myId(app)
+
+    fun isGroup(p: String) = p.startsWith("g:")
+    private fun gid(id: String) = "g:$id"
+
+    fun bump() {
+        main.post { readTick.intValue = readTick.intValue + 1 }
+    }
 
     private fun toast(s: String) {
         main.post { Toast.makeText(app, s, Toast.LENGTH_LONG).show() }
@@ -73,6 +88,21 @@ object ChatRepo {
         val col = db().collection("messages")
         listen(col.whereEqualTo("to", me()), true)
         listen(col.whereEqualTo("from", me()), false)
+
+        db().collection("groups").whereArrayContains("members", me())
+            .addSnapshotListener { snap, e ->
+                if (e != null || snap == null) return@addSnapshotListener
+                for (ch in snap.documentChanges) {
+                    val d = ch.document
+                    if (ch.type == DocumentChange.Type.REMOVED) {
+                        groups.remove(d.id)
+                        continue
+                    }
+                    val members = (d.get("members") as? List<*>)?.map { it.toString() } ?: emptyList()
+                    groups[d.id] = Group(d.id, d.getString("name") ?: "ग्रुप", members)
+                    if (groupListeners.add(d.id)) listen(col.whereEqualTo("to", gid(d.id)), true)
+                }
+            }
     }
 
     private fun listen(q: Query, incoming: Boolean) {
@@ -82,11 +112,12 @@ object ChatRepo {
                 val d = ch.document
                 if (ch.type == DocumentChange.Type.REMOVED) {
                     all.remove(d.id)
-                } else {
-                    val m = parse(d)
-                    all[d.id] = m
-                    if (incoming && ch.type == DocumentChange.Type.ADDED) onIncoming(m)
+                    continue
                 }
+                val m = parse(d)
+                if (incoming && m.from != me() && Prefs.isBlocked(app, m.from)) continue
+                all[d.id] = m
+                if (incoming && ch.type == DocumentChange.Type.ADDED) onIncoming(m)
             }
         }
     }
@@ -108,67 +139,115 @@ object ChatRepo {
             thumb = d.getString("thumb") ?: "",
             fromName = d.getString("fromName") ?: "",
             ts = ts,
-            pending = d.metadata.hasPendingWrites()
+            pending = d.metadata.hasPendingWrites(),
+            edited = d.getBoolean("edited") ?: false,
+            deleted = d.getBoolean("deleted") ?: false,
+            reply = d.getString("reply") ?: "",
+            dur = d.getLong("dur") ?: 0L
         )
     }
 
-    fun preview(m: Msg): String = when (m.type) {
-        "image" -> "📷 फ़ोटो"
-        "video" -> "🎥 वीडियो"
-        "file" -> "📎 ${m.name}"
+    fun preview(m: Msg): String = when {
+        m.deleted -> "🚫 मैसेज हटाया गया"
+        m.type == "image" -> "📷 फ़ोटो"
+        m.type == "video" -> "🎥 वीडियो"
+        m.type == "voice" -> "🎤 वॉइस मैसेज"
+        m.type == "file" -> "📎 ${m.name}"
         else -> m.text
     }
 
+    /** Jawab (reply) ke liye chhota quote. */
+    fun quote(m: Msg): String {
+        val who = if (m.from == me()) "आप" else Contacts.display(app, m.from, m.fromName)
+        return who + ": " + preview(m).take(80)
+    }
+
     private fun onIncoming(m: Msg) {
+        if (m.from == me()) return
+        if (Prefs.isBlocked(app, m.from)) return
         val last = Prefs.lastNotified(app)
         if (m.ts <= last) return
         Prefs.setLastNotified(app, m.ts)
+        if (m.deleted) return
         Sounds.play(if (m.type == "text") Sounds.S.RECEIVE else Sounds.S.ATTACH_RECEIVED)
-        if (activePeer == m.from) {
-            markRead(m.from)
+        val peer = if (isGroup(m.to)) m.to else m.from
+        if (activePeer == peer) {
+            markRead(peer)
         } else {
-            val title = m.fromName.ifBlank { m.from }
-            Notifier.message(app, m.from, title, preview(m))
+            val sender = Contacts.display(app, m.from, m.fromName)
+            val title = if (isGroup(peer)) "${title(peer)} • $sender" else sender
+            Notifier.message(app, peer, title, preview(m))
         }
     }
 
     // ---------------- queries (UI) ----------------
     fun conversation(peer: String): List<Msg> {
         val m = me()
+        val hidden = Prefs.hidden(app)
         return all.values
-            .filter { (it.from == peer && it.to == m) || (it.from == m && it.to == peer) }
+            .filter {
+                it.id !in hidden &&
+                    if (isGroup(peer)) it.to == peer
+                    else (it.from == peer && it.to == m) || (it.from == m && it.to == peer)
+            }
             .sortedBy { it.ts }
     }
 
     fun peers(): List<String> {
         val m = me()
+        val hidden = Prefs.hidden(app)
         val last = HashMap<String, Long>()
         for (x in all.values) {
-            val p = if (x.from == m) x.to else x.from
+            val p = when {
+                isGroup(x.to) -> x.to
+                x.from == m -> x.to
+                else -> x.from
+            }
             if (p.isBlank()) continue
             last[p] = maxOf(last[p] ?: 0L, x.ts)
         }
+        for (g in groups.values) if (!last.containsKey(gid(g.id))) last[gid(g.id)] = 0L
         for (p in Prefs.extraPeers(app)) if (!last.containsKey(p)) last[p] = 0L
-        return last.entries.sortedByDescending { it.value }.map { it.key }
+        val pinned = Prefs.pinned(app)
+        return last.entries
+            .filter { "peer:${it.key}" !in hidden }
+            .sortedWith(
+                compareByDescending<Map.Entry<String, Long>> { it.key in pinned }
+                    .thenByDescending { it.value }
+            )
+            .map { it.key }
     }
 
     fun peerName(peer: String): String =
         all.values.filter { it.from == peer && it.fromName.isNotBlank() }
             .maxByOrNull { it.ts }?.fromName ?: ""
 
+    fun title(peer: String): String {
+        if (isGroup(peer)) return groups[peer.removePrefix("g:")]?.name ?: "ग्रुप"
+        return Contacts.display(app, peer, peerName(peer))
+    }
+
+    fun members(peer: String): List<String> = groups[peer.removePrefix("g:")]?.members ?: emptyList()
+
     fun unread(peer: String): Int {
         @Suppress("UNUSED_VARIABLE") val tick = readTick.intValue
         val r = Prefs.lastRead(app, peer)
         val m = me()
-        return all.values.count { it.from == peer && it.to == m && it.ts > r }
+        val hidden = Prefs.hidden(app)
+        return all.values.count {
+            it.id !in hidden && it.ts > r && it.from != m && !it.deleted &&
+                if (isGroup(peer)) it.to == peer else (it.from == peer && it.to == m)
+        }
     }
 
     fun markRead(peer: String) {
         val m = me()
-        val t = all.values.filter { it.from == peer && it.to == m }.maxOfOrNull { it.ts } ?: return
+        val t = all.values
+            .filter { it.from != m && if (isGroup(peer)) it.to == peer else (it.from == peer && it.to == m) }
+            .maxOfOrNull { it.ts } ?: return
         if (t > Prefs.lastRead(app, peer)) {
             Prefs.setLastRead(app, peer, t)
-            main.post { readTick.intValue = readTick.intValue + 1 }
+            bump()
         }
     }
 
@@ -181,17 +260,79 @@ object ChatRepo {
         "createdAt" to FieldValue.serverTimestamp()
     )
 
-    fun sendText(peer: String, text: String) {
+    fun sendText(peer: String, text: String, reply: String = "") {
         val t = text.trim()
         if (t.isEmpty()) return
         Sounds.play(Sounds.S.SEND)
-        db().collection("messages").add(base(peer, "text") + mapOf("text" to t))
+        val fields = base(peer, "text") + mapOf("text" to t) +
+            (if (reply.isNotBlank()) mapOf("reply" to reply) else emptyMap())
+        db().collection("messages").add(fields)
             .addOnFailureListener {
                 Sounds.play(Sounds.S.ERROR)
                 toast("मैसेज नहीं गया: ${it.message}")
             }
     }
 
+    fun edit(m: Msg, newText: String) {
+        val t = newText.trim()
+        if (t.isEmpty() || m.from != me() || m.type != "text" || m.deleted) return
+        db().collection("messages").document(m.id).update(mapOf("text" to t, "edited" to true))
+            .addOnFailureListener { toast("बदलाव नहीं हो पाया: ${it.message}") }
+    }
+
+    fun deleteForAll(m: Msg) {
+        if (m.from != me()) return
+        db().collection("messages").document(m.id)
+            .update(mapOf("deleted" to true, "text" to "", "thumb" to ""))
+            .addOnFailureListener { toast("हटा नहीं पाया: ${it.message}") }
+        if (m.blobId.isNotBlank()) {
+            Thread {
+                for (i in 0 until m.chunks) {
+                    try {
+                        Tasks.await(db().document("blobs/${m.blobId}_$i").delete(), 30, TimeUnit.SECONDS)
+                    } catch (_: Exception) {
+                    }
+                }
+            }.start()
+        }
+    }
+
+    fun deleteForMe(m: Msg) {
+        Prefs.hide(app, m.id)
+        bump()
+    }
+
+    // ---------------- groups ----------------
+    fun createGroup(name: String, members: List<String>, onDone: (String?) -> Unit) {
+        val ids = (members + me()).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        db().collection("groups").add(
+            mapOf(
+                "name" to name.trim(),
+                "members" to ids,
+                "createdBy" to me(),
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+        ).addOnSuccessListener { onDone(gid(it.id)) }
+            .addOnFailureListener {
+                toast("ग्रुप नहीं बना: ${it.message}")
+                onDone(null)
+            }
+    }
+
+    fun addMember(peer: String, id: String) {
+        db().collection("groups").document(peer.removePrefix("g:"))
+            .update("members", FieldValue.arrayUnion(id.trim()))
+            .addOnFailureListener { toast("जोड़ नहीं पाया: ${it.message}") }
+    }
+
+    fun leaveGroup(peer: String) {
+        db().collection("groups").document(peer.removePrefix("g:"))
+            .update("members", FieldValue.arrayRemove(me()))
+        Prefs.hide(app, "peer:$peer")
+        bump()
+    }
+
+    // ---------------- attachments ----------------
     /** kind: "image", "video" ya "file" */
     fun sendUri(peer: String, uri: Uri, kind: String) {
         Thread {
@@ -213,7 +354,7 @@ object ChatRepo {
                     }
                     else -> bytes = readBytes(uri)
                 }
-                upload(peer, kind, name, if (kind == "image") "image/jpeg" else mime, bytes, thumb)
+                upload(peer, kind, name, if (kind == "image") "image/jpeg" else mime, bytes, thumb, 0L)
             } catch (e: Exception) {
                 Sounds.play(Sounds.S.ERROR)
                 if (e.message == "TOO_BIG") toast("फ़ाइल 8 MB से बड़ी है, नहीं भेज सकते")
@@ -222,11 +363,29 @@ object ChatRepo {
         }.start()
     }
 
+    fun sendVoice(peer: String, f: File, dur: Long) {
+        Thread {
+            try {
+                val bytes = f.readBytes()
+                if (bytes.size > MAX_BYTES) throw IllegalStateException("TOO_BIG")
+                upload(peer, "voice", "voice_${System.currentTimeMillis()}.m4a", "audio/mp4", bytes, "", dur)
+            } catch (e: Exception) {
+                Sounds.play(Sounds.S.ERROR)
+                toast("वॉइस मैसेज नहीं गया: ${e.message}")
+            } finally {
+                try { f.delete() } catch (_: Exception) {}
+            }
+        }.start()
+    }
+
     private fun setUpload(id: String, u: Upload?) {
         main.post { if (u == null) uploads.remove(id) else uploads[id] = u }
     }
 
-    private fun upload(peer: String, type: String, name: String, mime: String, bytes: ByteArray, thumb: String) {
+    private fun upload(
+        peer: String, type: String, name: String, mime: String,
+        bytes: ByteArray, thumb: String, dur: Long
+    ) {
         val blobId = UUID.randomUUID().toString().replace("-", "").take(20)
         val parts = Base64.encodeToString(bytes, Base64.NO_WRAP).chunked(CHUNK)
         setUpload(blobId, Upload(peer, name, 0))
@@ -240,7 +399,7 @@ object ChatRepo {
             }
             val fields = base(peer, type) + mapOf(
                 "name" to name, "mime" to mime, "size" to bytes.size.toLong(),
-                "chunks" to parts.size, "blobId" to blobId, "thumb" to thumb
+                "chunks" to parts.size, "blobId" to blobId, "thumb" to thumb, "dur" to dur
             )
             Tasks.await(db().collection("messages").add(fields), 60, TimeUnit.SECONDS)
             Sounds.play(Sounds.S.ATTACH_SENT)
