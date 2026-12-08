@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Call utha kar caller se baat karne wala AI.
  * Caller ki awaaz -> Vosk (offline) -> text. Jawab -> Android TTS -> awaaz.
+ * Call ke baad caller ne jo kaha uska saar notification mein bhejta hai.
  */
 class AiAgent(
     private val ctx: Context,
@@ -43,9 +44,13 @@ class AiAgent(
     @Volatile private var speaking = true
     @Volatile private var unlockedFlag = false
     @Volatile private var ignoreUntil = 0L
+    @Volatile private var summarized = false
 
     private var rounds = 0
     private var silent = 0
+    private var frameCount = 0
+    private var lastPartial = ""
+    private val heard = mutableListOf<String>()
     private val digits = StringBuilder()
     private var silenceTask: ScheduledFuture<*>? = null
     private val pending = HashMap<String, Pair<File, () -> Unit>>()
@@ -53,7 +58,7 @@ class AiAgent(
     private val replies = listOf(
         "ठीक है, मैंने आपकी बात नोट कर ली है। सीधे बात करने के लिए कृपया सीक्रेट कोड बोलिए या कीपैड पर डालिए।",
         "मैं समझ गया। लेकिन सीधे बात तभी होगी जब आप सही कोड बताएँगे।",
-        "क्षमा कीजिए, कोड सही नहीं है। कृपया कोड साफ़ आवाज़ में दोबारा बोलिए।",
+        "क्षमा कीजिए, कोड सही नहीं है। कृपया कोड एक-एक अंक साफ़ आवाज़ में बोलिए, जैसे तीन, शून्य, पाँच, शून्य।",
         "मैं AI असिस्टेंट हूँ और बिना कोड के कॉल आगे नहीं भेज सकता। कृपया कोड बताइए।"
     )
 
@@ -64,12 +69,20 @@ class AiAgent(
         "शून्य" to "0", "जीरो" to "0", "ज़ीरो" to "0",
         "एक" to "1", "वन" to "1", "दो" to "2", "टू" to "2",
         "तीन" to "3", "थ्री" to "3", "चार" to "4", "फोर" to "4",
-        "पांच" to "5", "पाँच" to "5", "फाइव" to "5",
-        "छह" to "6", "छः" to "6", "सिक्स" to "6",
+        "पांच" to "5", "पाँच" to "5", "पाच" to "5", "फाइव" to "5",
+        "छह" to "6", "छः" to "6", "छे" to "6", "छ" to "6", "सिक्स" to "6",
         "सात" to "7", "सेवन" to "7", "आठ" to "8", "एट" to "8",
-        "नौ" to "9", "नाइन" to "9",
+        "नौ" to "9", "नो" to "9", "नाइन" to "9",
         "तीस" to "30", "पचास" to "50", "थर्टी" to "30", "फिफ्टी" to "50"
     )
+
+    private fun extractDigits(text: String): String {
+        val joined = text.lowercase()
+            .split(Regex("[\\s,.\\-]+"))
+            .filter { it != "[unk]" }
+            .joinToString("") { wordDigits[it] ?: it }
+        return joined.filter { it.isDigit() }
+    }
 
     private fun runExec(b: () -> Unit) {
         try {
@@ -97,7 +110,10 @@ class AiAgent(
                     CallState.addLog("⚠️ voice model load नहीं हुआ: ${e.message}")
                 }
             } else {
-                CallState.addLog("ℹ️ Voice model डाउनलोड नहीं है — caller को कीपैड से कोड डालना होगा")
+                CallState.addLog(
+                    "⚠️ Voice model डाउनलोड नहीं है — AI कुछ सुन नहीं सकता. " +
+                        "'AI' tab से मॉडल डाउनलोड करो, या caller कीपैड से कोड डाले"
+                )
             }
             Handler(Looper.getMainLooper()).post { initTts() }
         }
@@ -174,6 +190,8 @@ class AiAgent(
                     if (!unlockedFlag) {
                         runExec {
                             try { rec?.reset() } catch (_: Throwable) {}
+                            frameCount = 0
+                            lastPartial = ""
                             listening = true
                             scheduleSilence()
                         }
@@ -243,11 +261,25 @@ class AiAgent(
         ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(s)
         if (r.acceptWaveForm(b, b.size)) {
             val t = JSONObject(r.result).optString("text").trim()
-            if (t.isNotEmpty()) handleHeard(t)
+            if (t.isNotEmpty()) {
+                listening = false
+                handleHeard(t)
+            }
+            return
+        }
+        frameCount++
+        if (frameCount % 6 == 0) {
+            val part = JSONObject(r.partialResult).optString("partial")
+            if (part.isNotEmpty() && part != lastPartial) {
+                lastPartial = part
+                if (extractDigits(part).contains(code)) {
+                    listening = false
+                    handleHeard(part)
+                }
+            }
         }
     }
 
-    /** Caller ne keypad se ankh dabaya. */
     fun onDigit(d: Char) {
         runExec {
             if (!active || unlockedFlag) return@runExec
@@ -261,21 +293,17 @@ class AiAgent(
     private fun handleHeard(text: String) {
         silenceTask?.cancel(false)
         silent = 0
-        CallState.addLog("👤 $text")
+        val shown = text.replace("[unk]", "").trim()
+        if (shown.isNotBlank()) heard.add(shown)
+        val d = extractDigits(text)
+        CallState.addLog("👤 $text" + if (d.isNotEmpty()) "   (अंक: $d)" else "")
         rounds++
         when {
-            codeMatches(text) -> unlock()
+            d.contains(code) -> unlock()
             rounds >= Config.MAX_AI_ROUNDS ->
                 say("आपका कोड नहीं मिला। कृपया बाद में दोबारा कॉल कीजिए। धन्यवाद।") { onGiveUp() }
             else -> say(replies[(rounds - 1) % replies.size]) {}
         }
-    }
-
-    private fun codeMatches(text: String): Boolean {
-        val joined = text.lowercase()
-            .split(Regex("[\\s,.\\-]+"))
-            .joinToString("") { wordDigits[it] ?: it }
-        return joined.filter { it.isDigit() }.contains(code)
     }
 
     private fun unlock() {
@@ -305,7 +333,27 @@ class AiAgent(
         }
     }
 
+    /** Call ke baad notification: caller ne kya kaha aur code sahi tha ya nahi. */
+    private fun postSummary() {
+        if (summarized) return
+        summarized = true
+        if (rounds == 0 && !unlockedFlag) return
+        try {
+            val who = Contacts.display(ctx, CallState.peerId, CallState.peerName)
+            val said = heard.joinToString(" • ").take(300)
+            val result = if (unlockedFlag) "✅ सही कोड बोला, आपसे बात कराई" else "❌ सही कोड नहीं बोला"
+            val text = (if (said.isNotBlank()) "\"$said\"\n" else "") + result
+            Prefs.addHistory(
+                ctx,
+                "🤖 AI सार • $who • $result" + if (said.isNotBlank()) " • \"${said.take(60)}\"" else ""
+            )
+            Alerts.summary(ctx, "🤖 AI कॉल: $who", text)
+        } catch (_: Exception) {
+        }
+    }
+
     fun stop() {
+        postSummary()
         active = false
         listening = false
         try { silenceTask?.cancel(false) } catch (_: Exception) {}
