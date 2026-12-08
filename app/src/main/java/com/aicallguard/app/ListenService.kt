@@ -62,8 +62,16 @@ class ListenService : Service() {
                     }
                     snap?.documentChanges?.forEach { ch ->
                         if (ch.type == DocumentChange.Type.ADDED) {
-                            CallState.addLog("📩 Call aayi: ${ch.document.getString("from")}")
-                            CallManager.onIncoming(applicationContext, ch.document.id, ch.document.data)
+                            val from = ch.document.getString("from") ?: ""
+                            if (Prefs.isBlocked(applicationContext, from)) {
+                                CallState.addLog("🚫 ब्लॉक की गई ID की कॉल रोकी: $from")
+                                ch.document.reference.update("status", "busy")
+                                return@forEach
+                            }
+                            val data = ch.document.data.toMutableMap()
+                            Contacts.nameOrNull(applicationContext, from)?.let { data["fromName"] = it }
+                            CallState.addLog("📩 Call aayi: $from")
+                            CallManager.onIncoming(applicationContext, ch.document.id, data)
                         }
                     }
                 }
