@@ -78,7 +78,18 @@ class MainActivity : ComponentActivity() {
         Notifier.ensureChannels(this)
         Sounds.init(this)
         ChatRepo.start(this)
-        setContent { GuardTheme { HomeScreen() } }
+        AppLock.init(this)
+        setContent { GuardTheme { LockGate(this) { HomeScreen() } } }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppLock.onStart(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppLock.onStop()
     }
 }
 
@@ -143,6 +154,12 @@ fun HomeScreen() {
             } catch (_: Exception) {
             }
         }
+        if (Prefs.btListenOn(ctx) && !BtState.listening) {
+            try {
+                ContextCompat.startForegroundService(ctx, Intent(ctx, BtListenService::class.java))
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun setListening(on: Boolean) {
@@ -180,7 +197,7 @@ fun HomeScreen() {
                     }
                     IconButton(onClick = {
                         val cm = ctx.getSystemService(ClipboardManager::class.java)
-                        cm?.setPrimaryClip(ClipData.newPlainText("id", myId))
+                        cm.setPrimaryClip(ClipData.newPlainText("id", myId))
                         toast("ID कॉपी हो गया")
                     }) { Icon(Icons.Rounded.ContentCopy, contentDescription = "copy") }
                 }
@@ -202,25 +219,26 @@ fun HomeScreen() {
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf("डायल", "चैट", "AI", "हिस्ट्री", "नोट्स").forEachIndexed { i, t ->
-                    val sel = tab == i
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (sel) Accent else Color.White.copy(alpha = 0.07f))
-                            .clickable {
-                                Sounds.play(Sounds.S.TAP)
-                                tab = i
-                            }
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            t, color = if (sel) Bg else Color.White,
-                            fontWeight = FontWeight.Medium, fontSize = 13.sp
-                        )
+                listOf("डायल", "चैट", "कॉन्टैक्ट", "AI", "हिस्ट्री", "नोट्स", "ब्लूटूथ", "सेटिंग")
+                    .forEachIndexed { i, t ->
+                        val sel = tab == i
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (sel) Accent else Color.White.copy(alpha = 0.07f))
+                                .clickable {
+                                    Sounds.play(Sounds.S.TAP)
+                                    tab = i
+                                }
+                                .padding(horizontal = 18.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                t, color = if (sel) Bg else Color.White,
+                                fontWeight = FontWeight.Medium, fontSize = 13.sp
+                            )
+                        }
                     }
-                }
             }
 
             Column(
@@ -249,12 +267,15 @@ fun HomeScreen() {
                         onSimCall = { number -> simCall(number) }
                     )
                     1 -> ChatTab()
-                    2 -> AiTab()
-                    3 -> {
+                    2 -> ContactsTab()
+                    3 -> AiTab()
+                    4 -> {
                         HistoryTab()
                         RecordingsCard()
                     }
-                    else -> NotesTab()
+                    5 -> NotesTab()
+                    6 -> BtTab()
+                    else -> SettingsTab()
                 }
             }
         }
