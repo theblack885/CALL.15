@@ -78,18 +78,7 @@ class MainActivity : ComponentActivity() {
         Notifier.ensureChannels(this)
         Sounds.init(this)
         ChatRepo.start(this)
-        AppLock.init(this)
-        setContent { GuardTheme { LockGate(this) { HomeScreen() } } }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        AppLock.onStart(this)
-    }
-
-    override fun onStop() {
-        super.onStop()
-        AppLock.onStop()
+        setContent { GuardTheme { HomeScreen() } }
     }
 }
 
@@ -219,26 +208,25 @@ fun HomeScreen() {
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf("डायल", "चैट", "कॉन्टैक्ट", "AI", "हिस्ट्री", "नोट्स", "ब्लूटूथ", "सेटिंग")
-                    .forEachIndexed { i, t ->
-                        val sel = tab == i
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (sel) Accent else Color.White.copy(alpha = 0.07f))
-                                .clickable {
-                                    Sounds.play(Sounds.S.TAP)
-                                    tab = i
-                                }
-                                .padding(horizontal = 18.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                t, color = if (sel) Bg else Color.White,
-                                fontWeight = FontWeight.Medium, fontSize = 13.sp
-                            )
-                        }
+                listOf("डायल", "चैट", "AI", "हिस्ट्री", "नोट्स", "ब्लूटूथ").forEachIndexed { i, t ->
+                    val sel = tab == i
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (sel) Accent else Color.White.copy(alpha = 0.07f))
+                            .clickable {
+                                Sounds.play(Sounds.S.TAP)
+                                tab = i
+                            }
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            t, color = if (sel) Bg else Color.White,
+                            fontWeight = FontWeight.Medium, fontSize = 13.sp
+                        )
                     }
+                }
             }
 
             Column(
@@ -267,15 +255,13 @@ fun HomeScreen() {
                         onSimCall = { number -> simCall(number) }
                     )
                     1 -> ChatTab()
-                    2 -> ContactsTab()
-                    3 -> AiTab()
-                    4 -> {
+                    2 -> AiTab()
+                    3 -> {
                         HistoryTab()
                         RecordingsCard()
                     }
-                    5 -> NotesTab()
-                    6 -> BtTab()
-                    else -> SettingsTab()
+                    4 -> NotesTab()
+                    else -> BtTab()
                 }
             }
         }
