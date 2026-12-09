@@ -18,9 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -89,12 +87,9 @@ fun BtTab() {
     GlassCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Bluetooth से कॉल रिसीव करना", fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (listening) "चालू • पास के paired फ़ोन कॉल कर सकते हैं"
-                    else "बंद • Bluetooth कॉल नहीं आएगी",
-                    color = if (listening) Accent else Color.White.copy(alpha = 0.5f),
-                    fontSize = 12.sp
+                SectionTitle(
+                    Icons.Rounded.Bluetooth, "Bluetooth कॉल रिसीव करना",
+                    if (listening) "चालू • पास के paired फ़ोन कॉल कर सकते हैं" else "बंद"
                 )
             }
             Switch(checked = listening, onCheckedChange = { setBtListening(it) })
@@ -102,10 +97,10 @@ fun BtTab() {
     }
 
     GlassCard {
-        Text("Paired फ़ोन", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        SectionTitle(Icons.Rounded.Smartphone, "Paired फ़ोन")
         Spacer(Modifier.height(4.dp))
         Text(
-            "सामने वाले फ़ोन में भी ये ऐप चालू हो और उसमें \"Bluetooth से कॉल रिसीव करना\" ON हो।",
+            "सामने वाले फ़ोन में भी ये ऐप चालू हो और उसमें \"Bluetooth कॉल रिसीव करना\" ON हो।",
             color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp
         )
         Spacer(Modifier.height(8.dp))
@@ -121,8 +116,9 @@ fun BtTab() {
                         .fillMaxWidth()
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    IconTile(Icons.Rounded.Smartphone, size = 42.dp)
                     Column(Modifier.weight(1f)) {
                         Text(name, fontWeight = FontWeight.Medium)
                         Text(address, fontSize = 11.sp, color = Color.White.copy(alpha = 0.45f))
@@ -144,23 +140,17 @@ fun BtTab() {
             }
         }
         Spacer(Modifier.height(10.dp))
-        Button(
-            onClick = {
-                devices = loadBtDevices(ctx)
-                ctx.startActivity(
-                    Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Color.White),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("नया फ़ोन pair करो (Bluetooth settings)") }
+        IconTextButton(
+            Icons.Rounded.BluetoothSearching, "नया फ़ोन pair करो (Bluetooth settings)", Violet, Color.White
+        ) {
+            devices = loadBtDevices(ctx)
+            ctx.startActivity(
+                Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
         Spacer(Modifier.height(6.dp))
-        Button(
-            onClick = { devices = loadBtDevices(ctx) },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color.White.copy(alpha = 0.1f), contentColor = Color.White
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("लिस्ट रिफ्रेश करो") }
+        IconTextButton(
+            Icons.Rounded.Refresh, "लिस्ट रिफ्रेश करो", Color.White.copy(alpha = 0.1f), Color.White
+        ) { devices = loadBtDevices(ctx) }
     }
 }
