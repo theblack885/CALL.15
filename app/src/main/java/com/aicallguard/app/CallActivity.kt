@@ -23,16 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.CallEnd
-import androidx.compose.material.icons.rounded.Dialpad
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.FiberManualRecord
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MicOff
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +43,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+
+private val AMBER = Color(0xFFFFC857)
 
 class CallActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -176,10 +169,17 @@ fun CallScreen(onClose: () -> Unit) {
                         .background(Brush.linearGradient(listOf(Accent, Violet))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        label.take(1).ifEmpty { "?" }, fontSize = 44.sp,
-                        fontWeight = FontWeight.Bold, color = Bg
-                    )
+                    if (CallState.aiHandling) {
+                        Icon(
+                            Icons.Rounded.SmartToy, null, tint = Bg,
+                            modifier = Modifier.size(56.dp)
+                        )
+                    } else {
+                        Text(
+                            label.take(1).ifEmpty { "?" }, fontSize = 44.sp,
+                            fontWeight = FontWeight.Bold, color = Bg
+                        )
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(label, fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -196,20 +196,16 @@ fun CallScreen(onClose: () -> Unit) {
                     )
                 }
                 if (CallState.remoteHold) {
-                    Spacer(Modifier.height(6.dp))
-                    Text("⏸ सामने वाले ने आपको होल्ड पर रखा है", color = Color(0xFFFFC857), fontSize = 14.sp)
+                    Notice(Icons.Rounded.Pause, "सामने वाले ने आपको होल्ड पर रखा है", AMBER)
                 }
                 if (CallState.onHold) {
-                    Spacer(Modifier.height(6.dp))
-                    Text("⏸ आपने कॉल होल्ड पर रखी है", color = Color(0xFFFFC857), fontSize = 14.sp)
+                    Notice(Icons.Rounded.Pause, "आपने कॉल होल्ड पर रखी है", AMBER)
                 }
                 if (CallState.recording) {
-                    Spacer(Modifier.height(6.dp))
-                    Text("🔴 रिकॉर्डिंग चालू", color = Danger, fontSize = 14.sp)
+                    Notice(Icons.Rounded.FiberManualRecord, "रिकॉर्डिंग चालू", Danger)
                 }
                 if (CallState.remoteRecording) {
-                    Spacer(Modifier.height(6.dp))
-                    Text("🔴 सामने वाला कॉल रिकॉर्ड कर रहा है", color = Danger, fontSize = 14.sp)
+                    Notice(Icons.Rounded.FiberManualRecord, "सामने वाला कॉल रिकॉर्ड कर रहा है", Danger)
                 }
 
                 if (humanActive && showNote) {
@@ -289,7 +285,7 @@ fun CallScreen(onClose: () -> Unit) {
                         ) { CallManager.toggleSpeaker() }
                         ActionBtn(
                             if (CallState.onHold) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                            "होल्ड", CallState.onHold, Color(0xFFFFC857)
+                            "होल्ड", CallState.onHold, AMBER
                         ) { CallManager.toggleHold() }
                     }
                     Spacer(Modifier.height(14.dp))
@@ -305,7 +301,7 @@ fun CallScreen(onClose: () -> Unit) {
                             Icons.Rounded.Dialpad, "कीपैड", showPad
                         ) { showPad = !showPad }
                         ActionBtn(
-                            Icons.Rounded.Edit, "नोट", showNote
+                            Icons.Rounded.EditNote, "नोट", showNote
                         ) { showNote = !showNote }
                     }
                     Spacer(Modifier.height(18.dp))
