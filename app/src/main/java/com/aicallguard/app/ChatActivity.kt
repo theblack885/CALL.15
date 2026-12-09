@@ -15,28 +15,13 @@ import android.widget.VideoView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,28 +31,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -94,7 +62,7 @@ class ChatActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        lightEdge()
         Sounds.init(this)
         ChatRepo.start(this)
         AppLock.init(this)
@@ -260,11 +228,7 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
         }
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF0B1020), Bg)))
-    ) {
+    Box(Modifier.fillMaxSize().background(Bg)) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -276,25 +240,17 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .background(CardBg)
                     .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "back")
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "back", tint = Ink)
                 }
-                Box(
-                    Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Accent, Violet))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (group) Icon(Icons.Rounded.Group, null, tint = Bg, modifier = Modifier.size(22.dp))
-                    else Text(title.take(1), color = Bg, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                }
+                Avatar(title, 42.dp, group)
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink)
                         if (blocked) {
                             Spacer(Modifier.width(6.dp))
                             Icon(Icons.Rounded.Block, null, tint = Danger, modifier = Modifier.size(15.dp))
@@ -302,17 +258,20 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                     }
                     Text(
                         if (group) "${ChatRepo.members(peer).size} सदस्य" else "ID: $peer",
-                        fontSize = 11.sp, color = Color.White.copy(alpha = 0.5f)
+                        fontSize = 11.sp, color = Muted
                     )
                 }
                 if (!group) {
+                    IconButton(onClick = { startVideoCall(ctx, peer) }) {
+                        Icon(Icons.Rounded.Videocam, contentDescription = "video", tint = Violet)
+                    }
                     IconButton(onClick = { startInternetCall(ctx, peer) }) {
                         Icon(Icons.Rounded.Call, contentDescription = "call", tint = Green)
                     }
                 }
                 Box {
                     IconButton(onClick = { moreMenu = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "more")
+                        Icon(Icons.Rounded.MoreVert, contentDescription = "more", tint = Ink)
                     }
                     DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                         DropdownMenuItem(
@@ -378,13 +337,14 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                     }
                 }
             }
+            HorizontalDivider(color = Line)
 
             if (searching) {
                 OutlinedTextField(
                     value = query, onValueChange = { query = it },
                     placeholder = { Text("मैसेज में खोजें") }, singleLine = true,
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                     colors = fieldColors()
                 )
             }
@@ -395,24 +355,19 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             if (query.isNotBlank()) Icons.Rounded.SearchOff else Icons.Rounded.Chat,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.25f),
-                            modifier = Modifier.size(56.dp)
+                            contentDescription = null, tint = Faint, modifier = Modifier.size(56.dp)
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
                             if (query.isNotBlank()) "कुछ नहीं मिला" else "अभी कोई मैसेज नहीं।\nपहला मैसेज भेजिए",
-                            color = Color.White.copy(alpha = 0.45f), textAlign = TextAlign.Center
+                            color = Muted, textAlign = TextAlign.Center
                         )
                     }
                 }
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
@@ -441,10 +396,7 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                         Text("${u.name} • ${u.percent}%", fontSize = 12.sp, color = Accent)
                     }
                     Spacer(Modifier.height(4.dp))
-                    LinearProgressIndicator(
-                        progress = { u.percent / 100f },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    LinearProgressIndicator(progress = { u.percent / 100f }, modifier = Modifier.fillMaxWidth())
                 }
             }
 
@@ -457,19 +409,19 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(AccentSoft)
                         .padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(bannerIcon, null, tint = Accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(banner, fontSize = 12.sp, maxLines = 2, modifier = Modifier.weight(1f))
+                    Text(banner, fontSize = 12.sp, maxLines = 2, color = Ink, modifier = Modifier.weight(1f))
                     IconButton(onClick = {
                         if (editing != null) text = ""
                         editing = null
                         replyTo = null
                     }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Close, null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Close, null, tint = Ink, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -477,7 +429,7 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
             // ---- input bar ----
             if (recording) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().background(CardBg).padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = {
@@ -486,11 +438,8 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                     }) { Icon(Icons.Rounded.Delete, contentDescription = "cancel", tint = Danger) }
                     Icon(Icons.Rounded.FiberManualRecord, null, tint = Danger, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        "रिकॉर्ड हो रहा है  ${fmtDur(recMs)}",
-                        modifier = Modifier.weight(1f), color = Danger
-                    )
-                    RoundIcon(Icons.AutoMirrored.Rounded.Send, Accent, 48.dp, Bg) {
+                    Text("रिकॉर्ड हो रहा है  ${fmtDur(recMs)}", modifier = Modifier.weight(1f), color = Danger)
+                    RoundIcon(Icons.AutoMirrored.Rounded.Send, Accent, 48.dp) {
                         val r = recorder.stop()
                         recording = false
                         if (r != null) ChatRepo.sendVoice(peer, r.first, r.second)
@@ -499,7 +448,7 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                 }
             } else {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().background(CardBg).padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box {
@@ -544,9 +493,9 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                     )
                     Spacer(Modifier.width(6.dp))
                     if (text.isBlank() && editing == null) {
-                        RoundIcon(Icons.Rounded.Mic, Accent, 48.dp, Bg) { startVoice() }
+                        RoundIcon(Icons.Rounded.Mic, Accent, 48.dp) { startVoice() }
                     } else {
-                        RoundIcon(Icons.AutoMirrored.Rounded.Send, Accent, 48.dp, Bg) {
+                        RoundIcon(Icons.AutoMirrored.Rounded.Send, Accent, 48.dp) {
                             if (text.isNotBlank()) sendNow()
                         }
                     }
@@ -603,10 +552,7 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
             text = {
                 Column {
                     ChatRepo.members(peer).forEach {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(vertical = 3.dp)
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
                             Icon(Icons.Rounded.Person, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(Contacts.display(ctx, it) + if (it == me) "  (आप)" else "")
@@ -648,7 +594,8 @@ fun Bubble(
         topStart = 18.dp, topEnd = 18.dp,
         bottomStart = if (mine) 18.dp else 4.dp, bottomEnd = if (mine) 4.dp else 18.dp
     )
-    val fg = if (mine) Bg else Color.White
+    val fg = if (mine) Color.White else Ink
+    val sub = if (mine) Color.White.copy(alpha = 0.8f) else Muted
     val time = remember(m.ts) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(m.ts)) }
 
     Row(
@@ -659,7 +606,8 @@ fun Bubble(
             Modifier
                 .widthIn(max = 290.dp)
                 .clip(shape)
-                .background(if (mine) Accent else Color.White.copy(alpha = 0.09f))
+                .background(if (mine) Accent else CardBg)
+                .border(1.dp, if (mine) Accent else Line, shape)
                 .combinedClickable(
                     onClick = { if (!m.deleted) onOpen(m) },
                     onLongClick = { menu = true }
@@ -668,12 +616,9 @@ fun Bubble(
         ) {
             if (m.deleted) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Block, null, tint = fg.copy(alpha = 0.7f), modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.Block, null, tint = sub, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(
-                        "यह मैसेज हटा दिया गया", color = fg.copy(alpha = 0.7f),
-                        fontStyle = FontStyle.Italic, fontSize = 14.sp
-                    )
+                    Text("यह मैसेज हटा दिया गया", color = sub, fontStyle = FontStyle.Italic, fontSize = 14.sp)
                 }
             } else {
                 if (showSender && !mine) {
@@ -689,23 +634,20 @@ fun Bubble(
                             .fillMaxWidth()
                             .padding(bottom = 4.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(fg.copy(alpha = 0.12f))
+                            .background(if (mine) Color.White.copy(alpha = 0.18f) else AccentSoft)
                             .padding(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Reply, null, tint = fg.copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
+                        Icon(Icons.Rounded.Reply, null, tint = sub, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(m.reply, fontSize = 12.sp, color = fg.copy(alpha = 0.8f), maxLines = 2)
+                        Text(m.reply, fontSize = 12.sp, color = sub, maxLines = 2)
                     }
                 }
                 when (m.type) {
                     "image", "video" -> {
                         val bmp = remember(m.id) { decodeThumb(m.thumb) }
                         Box(
-                            Modifier
-                                .size(220.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.Black.copy(alpha = 0.25f)),
+                            Modifier.size(220.dp).clip(RoundedCornerShape(12.dp)).background(Chip),
                             contentAlignment = Alignment.Center
                         ) {
                             if (bmp != null) {
@@ -714,7 +656,7 @@ fun Bubble(
                             } else {
                                 Icon(
                                     if (m.type == "image") Icons.Rounded.Image else Icons.Rounded.Videocam,
-                                    null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(40.dp)
+                                    null, tint = Muted, modifier = Modifier.size(40.dp)
                                 )
                             }
                             if (m.type == "video") {
@@ -724,65 +666,50 @@ fun Bubble(
                                 ) { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(32.dp)) }
                             }
                         }
-                        Text(
-                            "${m.name} • ${fmtSize(m.size)}", color = fg.copy(alpha = 0.7f),
-                            fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
-                        )
+                        Text("${m.name} • ${fmtSize(m.size)}", color = sub, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                     }
                     "voice" -> {
                         val playing = VoicePlayer.playingId == m.id
-                        val prog = if (playing && m.dur > 0)
-                            (VoicePlayer.position.toFloat() / m.dur).coerceIn(0f, 1f) else 0f
+                        val prog = if (playing && m.dur > 0) (VoicePlayer.position.toFloat() / m.dur).coerceIn(0f, 1f) else 0f
                         Row(Modifier.width(210.dp), verticalAlignment = Alignment.CenterVertically) {
                             RoundIcon(
                                 if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                if (mine) Bg else Accent, 40.dp,
-                                if (mine) Accent else Bg
+                                if (mine) Color.White else Accent, 40.dp,
+                                if (mine) Accent else Color.White
                             ) { VoicePlayer.toggle(m) }
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 LinearProgressIndicator(
-                                    progress = { prog },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = fg, trackColor = fg.copy(alpha = 0.25f)
+                                    progress = { prog }, modifier = Modifier.fillMaxWidth(),
+                                    color = if (mine) Color.White else Accent,
+                                    trackColor = if (mine) Color.White.copy(alpha = 0.3f) else Line
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Mic, null, tint = fg.copy(alpha = 0.7f), modifier = Modifier.size(12.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                                    Icon(Icons.Rounded.Mic, null, tint = sub, modifier = Modifier.size(12.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text(fmtDur(m.dur), fontSize = 11.sp, color = fg.copy(alpha = 0.7f))
+                                    Text(fmtDur(m.dur), fontSize = 11.sp, color = sub)
                                 }
                             }
                         }
                     }
-                    "file" -> Row(
-                        Modifier.padding(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    "file" -> Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.InsertDriveFile, null, tint = fg, modifier = Modifier.size(34.dp))
                         Column(Modifier.padding(start = 8.dp)) {
                             Text(m.name, color = fg, fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 2)
-                            Text(fmtSize(m.size) + " • खोलने के लिए टैप करें", color = fg.copy(alpha = 0.7f), fontSize = 11.sp)
+                            Text(fmtSize(m.size) + " • खोलने के लिए टैप करें", color = sub, fontSize = 11.sp)
                         }
                     }
                     else -> Text(m.text, color = fg, fontSize = 15.sp)
                 }
             }
-            Row(
-                Modifier.align(Alignment.End).padding(top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (m.edited && !m.deleted) {
-                    Text("संपादित  ", color = fg.copy(alpha = 0.6f), fontSize = 10.sp)
-                }
-                Text(time, color = fg.copy(alpha = 0.6f), fontSize = 10.sp)
+            Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (m.edited && !m.deleted) Text("संपादित  ", color = sub, fontSize = 10.sp)
+                Text(time, color = sub, fontSize = 10.sp)
                 if (mine) {
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         if (m.pending) Icons.Rounded.Schedule else Icons.Rounded.DoneAll,
-                        null, tint = fg.copy(alpha = 0.7f), modifier = Modifier.size(13.dp)
+                        null, tint = sub, modifier = Modifier.size(13.dp)
                     )
                 }
             }
@@ -854,9 +781,7 @@ fun MediaViewer(m: Msg, onClose: () -> Unit) {
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.94f)),
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.94f)),
             contentAlignment = Alignment.Center
         ) {
             val f = file
@@ -870,8 +795,7 @@ fun MediaViewer(m: Msg, onClose: () -> Unit) {
                 m.type == "image" -> {
                     val bmp = remember(f) { BitmapFactory.decodeFile(f.path)?.asImageBitmap() }
                     if (bmp != null) {
-                        Image(bmp, contentDescription = null, contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize())
+                        Image(bmp, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                     } else Text("फ़ोटो खुली नहीं", color = Color.White)
                 }
                 else -> AndroidView(
