@@ -30,16 +30,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -78,9 +76,31 @@ class MainActivity : ComponentActivity() {
         Notifier.ensureChannels(this)
         Sounds.init(this)
         ChatRepo.start(this)
-        setContent { GuardTheme { HomeScreen() } }
+        AppLock.init(this)
+        setContent { GuardTheme { LockGate(this) { HomeScreen() } } }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppLock.onStart(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppLock.onStop()
     }
 }
+
+private val TABS = listOf(
+    "डायल" to Icons.Rounded.Dialpad,
+    "चैट" to Icons.Rounded.Chat,
+    "कॉन्टैक्ट" to Icons.Rounded.Contacts,
+    "AI" to Icons.Rounded.SmartToy,
+    "हिस्ट्री" to Icons.Rounded.History,
+    "नोट्स" to Icons.Rounded.EditNote,
+    "ब्लूटूथ" to Icons.Rounded.Bluetooth,
+    "सेटिंग" to Icons.Rounded.Settings
+)
 
 /** SIM wale number par phone ke apne dialer se normal call. */
 private fun placeSimCall(ctx: Context, number: String, direct: Boolean) {
@@ -89,7 +109,7 @@ private fun placeSimCall(ctx: Context, number: String, direct: Boolean) {
         val action = if (direct) Intent.ACTION_CALL else Intent.ACTION_DIAL
         ctx.startActivity(Intent(action, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val time = SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date())
-        Prefs.addHistory(ctx, "↗ 📱 SIM • $number • $time")
+        Prefs.addHistory(ctx, "↗ SIM • $number • $time")
     } catch (e: Exception) {
         Toast.makeText(ctx, "कॉल नहीं लग पाई: ${e.message}", Toast.LENGTH_LONG).show()
     }
@@ -170,12 +190,16 @@ fun HomeScreen() {
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column {
-                Text("AI Call Guard", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "आपका अपना कॉलिंग सिस्टम + AI रिसेप्शनिस्ट + चैट",
-                    color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconTile(Icons.Rounded.Shield, size = 46.dp)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("AI Call Guard", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "कॉल • चैट • AI रिसेप्शनिस्ट",
+                        color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp
+                    )
+                }
             }
 
             GlassCard {
@@ -188,10 +212,16 @@ fun HomeScreen() {
                         val cm = ctx.getSystemService(ClipboardManager::class.java)
                         cm.setPrimaryClip(ClipData.newPlainText("id", myId))
                         toast("ID कॉपी हो गया")
-                    }) { Icon(Icons.Rounded.ContentCopy, contentDescription = "copy") }
+                    }) { Icon(Icons.Rounded.ContentCopy, contentDescription = "copy", tint = Accent) }
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.Wifi, contentDescription = null,
+                        tint = if (listening) Accent else Color.White.copy(alpha = 0.4f),
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("इंटरनेट से कॉल रिसीव करना", fontWeight = FontWeight.SemiBold)
                         Text(
@@ -208,21 +238,32 @@ fun HomeScreen() {
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf("डायल", "चैट", "AI", "हिस्ट्री", "नोट्स", "ब्लूटूथ").forEachIndexed { i, t ->
+                TABS.forEachIndexed { i, (label, icon) ->
                     val sel = tab == i
-                    Box(
+                    Row(
                         Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (sel) Accent else Color.White.copy(alpha = 0.07f))
+                            .background(
+                                if (sel) Brush.linearGradient(listOf(Accent, Violet))
+                                else Brush.linearGradient(
+                                    listOf(Color.White.copy(alpha = 0.07f), Color.White.copy(alpha = 0.07f))
+                                )
+                            )
                             .clickable {
                                 Sounds.play(Sounds.S.TAP)
                                 tab = i
                             }
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Icon(
+                            icon, contentDescription = null,
+                            tint = if (sel) Bg else Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            t, color = if (sel) Bg else Color.White,
+                            label, color = if (sel) Bg else Color.White,
                             fontWeight = FontWeight.Medium, fontSize = 13.sp
                         )
                     }
@@ -255,13 +296,15 @@ fun HomeScreen() {
                         onSimCall = { number -> simCall(number) }
                     )
                     1 -> ChatTab()
-                    2 -> AiTab()
-                    3 -> {
+                    2 -> ContactsTab()
+                    3 -> AiTab()
+                    4 -> {
                         HistoryTab()
                         RecordingsCard()
                     }
-                    4 -> NotesTab()
-                    else -> BtTab()
+                    5 -> NotesTab()
+                    6 -> BtTab()
+                    else -> SettingsTab()
                 }
             }
         }
@@ -331,7 +374,7 @@ fun DialTab(onCall: (String) -> Unit, onSimCall: (String) -> Unit) {
                         number = number.dropLast(1)
                     },
                 contentAlignment = Alignment.Center
-            ) { Text("⌫", fontSize = 24.sp) }
+            ) { Icon(Icons.Rounded.Backspace, contentDescription = "delete", modifier = Modifier.size(26.dp)) }
             Key("0")
             RoundIcon(Icons.Rounded.Call, Green) {
                 Sounds.play(Sounds.S.TAP)
@@ -339,11 +382,9 @@ fun DialTab(onCall: (String) -> Unit, onSimCall: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(6.dp))
-        Button(
-            onClick = { onSimCall(number) },
-            colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Color.White),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("📱 SIM नंबर पर कॉल (normal कॉल)") }
+        IconTextButton(
+            Icons.Rounded.SimCard, "SIM नंबर पर कॉल (normal कॉल)", Violet, Color.White
+        ) { onSimCall(number) }
     }
 }
 
@@ -361,12 +402,8 @@ fun AiTab() {
 
     GlassCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("AI असिस्टेंट", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                Text(
-                    "चालू हो तो आने वाली कॉल AI उठाएगा",
-                    color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp
-                )
+            Box(Modifier.weight(1f)) {
+                SectionTitle(Icons.Rounded.SmartToy, "AI असिस्टेंट", "चालू हो तो आने वाली कॉल AI उठाएगा")
             }
             Switch(checked = ai, onCheckedChange = { ai = it; Prefs.setAiMode(ctx, it) })
         }
@@ -375,6 +412,7 @@ fun AiTab() {
             value = name,
             onValueChange = { name = it; Prefs.setName(ctx, it) },
             label = { Text("आपका नाम (AI यही बोलेगा, चैट में भी दिखेगा)") },
+            leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             colors = fieldColors()
@@ -388,17 +426,17 @@ fun AiTab() {
                 if (d.length >= 4) Prefs.setCode(ctx, d)
             },
             label = { Text("सीक्रेट कोड (कम से कम 4 अंक)") },
+            leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             visualTransformation = if (showCode) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
-                Text(
-                    if (showCode) "छुपाओ" else "दिखाओ",
-                    modifier = Modifier
-                        .clickable { showCode = !showCode }
-                        .padding(12.dp),
-                    color = Accent, fontSize = 13.sp
-                )
+                IconButton(onClick = { showCode = !showCode }) {
+                    Icon(
+                        if (showCode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = null, tint = Accent
+                    )
+                }
             },
             modifier = Modifier.fillMaxWidth(),
             colors = fieldColors()
@@ -408,19 +446,29 @@ fun AiTab() {
             value = trusted,
             onValueChange = { trusted = it; Prefs.setTrusted(ctx, it) },
             label = { Text("भरोसेमंद IDs / Bluetooth नाम (कॉमा से अलग)") },
+            leadingIcon = { Icon(Icons.Rounded.VerifiedUser, contentDescription = null) },
             modifier = Modifier.fillMaxWidth(),
             colors = fieldColors()
         )
     }
 
     GlassCard {
-        Text("आवाज़ पहचान मॉडल (हिंदी, ~42 MB)", fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            if (modelReady) "✅ तैयार है — caller बोलकर भी कोड बता सकेगा"
-            else "डाउनलोड नहीं है — बिना इसके caller को कीपैड से कोड डालना पड़ेगा",
-            color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp
-        )
+        SectionTitle(Icons.Rounded.RecordVoiceOver, "आवाज़ पहचान मॉडल", "हिंदी, लगभग 42 MB")
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (modelReady) Icons.Rounded.CheckCircle else Icons.Rounded.Info,
+                contentDescription = null,
+                tint = if (modelReady) Green else Color.White.copy(alpha = 0.6f),
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (modelReady) "तैयार है — caller बोलकर भी कोड बता सकेगा"
+                else "डाउनलोड नहीं है — बिना इसके caller को कीपैड से कोड डालना पड़ेगा",
+                color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp
+            )
+        }
         if (progress in 0..99) {
             Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(
@@ -430,12 +478,16 @@ fun AiTab() {
         }
         err?.let {
             Spacer(Modifier.height(6.dp))
-            Text("⚠️ $it", color = Danger, fontSize = 12.sp)
+            Notice(Icons.Rounded.Warning, it, Danger)
         }
         if (!modelReady) {
             Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = {
+            IconTextButton(
+                Icons.Rounded.Download,
+                if (progress in 0..99) "डाउनलोड हो रहा है… $progress%" else "मॉडल डाउनलोड करो (WiFi पर)",
+                Violet, Color.White
+            ) {
+                if (progress < 0) {
                     err = null
                     progress = 0
                     ModelStore.download(ctx, { progress = it }) { e ->
@@ -443,21 +495,13 @@ fun AiTab() {
                         progress = -1
                         modelReady = ModelStore.ready(ctx)
                     }
-                },
-                enabled = progress < 0,
-                colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Color.White),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    if (progress in 0..99) "डाउनलोड हो रहा है… $progress%"
-                    else "मॉडल डाउनलोड करो (WiFi पर)"
-                )
+                }
             }
         }
     }
 
     GlassCard {
-        Text("लाइव AI लॉग", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        SectionTitle(Icons.Rounded.GraphicEq, "लाइव AI लॉग")
         Spacer(Modifier.height(8.dp))
         if (CallState.log.isEmpty()) {
             Text("अभी तक कोई AI कॉल नहीं हुई।", color = Color.White.copy(alpha = 0.5f))
@@ -477,7 +521,7 @@ fun HistoryTab() {
     val ctx = LocalContext.current
     val hist = remember { Prefs.history(ctx) }
     GlassCard {
-        Text("कॉल हिस्ट्री", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        SectionTitle(Icons.Rounded.History, "कॉल हिस्ट्री")
         Spacer(Modifier.height(8.dp))
         if (hist.isEmpty()) {
             Text("अभी कोई कॉल नहीं।", color = Color.White.copy(alpha = 0.5f))
