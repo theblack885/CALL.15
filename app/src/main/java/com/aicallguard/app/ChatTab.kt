@@ -5,11 +5,34 @@ import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,11 +71,10 @@ fun ChatTab() {
 
     GlassCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("आवाज़ें (sounds)", fontWeight = FontWeight.SemiBold)
-                Text(
-                    "डायल, चैट और कॉल की आवाज़ें. फ़ोन silent हो तो नहीं बजेंगी.",
-                    fontSize = 11.sp, color = Color.White.copy(alpha = 0.5f)
+            Box(Modifier.weight(1f)) {
+                SectionTitle(
+                    Icons.Rounded.VolumeUp, "आवाज़ें",
+                    "डायल, चैट और कॉल की आवाज़ें. फ़ोन silent हो तो नहीं बजेंगी."
                 )
             }
             Switch(checked = sounds, onCheckedChange = {
@@ -65,8 +87,8 @@ fun ChatTab() {
     }
 
     GlassCard {
-        Text("नई चैट", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        Spacer(Modifier.height(8.dp))
+        SectionTitle(Icons.Rounded.Chat, "नई चैट")
+        Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = newId,
@@ -77,64 +99,56 @@ fun ChatTab() {
                 modifier = Modifier.weight(1f),
                 colors = fieldColors()
             )
-            Spacer(Modifier.size(8.dp))
-            Button(
-                onClick = {
-                    if (newId.length >= 4) {
-                        open(newId)
-                        newId = ""
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Bg)
-            ) { Text("चैट") }
+            Spacer(Modifier.width(8.dp))
+            RoundIcon(Icons.Rounded.ArrowForward, Accent, 52.dp, Bg) {
+                if (newId.length >= 4) {
+                    open(newId)
+                    newId = ""
+                }
+            }
         }
     }
 
     GlassCard {
-        Text("👥 नया ग्रुप", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        Spacer(Modifier.height(8.dp))
+        SectionTitle(Icons.Rounded.GroupAdd, "नया ग्रुप")
+        Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             value = gName, onValueChange = { gName = it },
             label = { Text("ग्रुप का नाम") }, singleLine = true,
+            leadingIcon = { Icon(Icons.Rounded.Group, contentDescription = null) },
             modifier = Modifier.fillMaxWidth(), colors = fieldColors()
         )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = gMembers, onValueChange = { gMembers = it },
             label = { Text("सदस्यों की IDs (कॉमा से अलग)") }, singleLine = true,
+            leadingIcon = { Icon(Icons.Rounded.PersonAdd, contentDescription = null) },
             modifier = Modifier.fillMaxWidth(), colors = fieldColors()
         )
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = {
-                val ids = gMembers.split(",").map { it.trim() }.filter { it.length >= 4 }
-                if (gName.isBlank() || ids.isEmpty()) {
-                    toast("ग्रुप का नाम और कम से कम एक ID डालिए")
-                } else {
-                    ChatRepo.createGroup(gName, ids) { p ->
-                        if (p != null) {
-                            gName = ""
-                            gMembers = ""
-                            open(p)
-                        }
+        Spacer(Modifier.height(10.dp))
+        IconTextButton(Icons.Rounded.Group, "ग्रुप बनाओ", Violet, Color.White) {
+            val ids = gMembers.split(",").map { it.trim() }.filter { it.length >= 4 }
+            if (gName.isBlank() || ids.isEmpty()) {
+                toast("ग्रुप का नाम और कम से कम एक ID डालिए")
+            } else {
+                ChatRepo.createGroup(gName, ids) { p ->
+                    if (p != null) {
+                        gName = ""
+                        gMembers = ""
+                        open(p)
                     }
                 }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Color.White),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("ग्रुप बनाओ") }
+            }
+        }
     }
 
     GlassCard {
-        Text("आपकी चैट्स", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        Text(
-            "लंबा दबाओ: पिन / नाम बदलो / ब्लॉक",
-            fontSize = 11.sp, color = Color.White.copy(alpha = 0.45f)
-        )
-        Spacer(Modifier.height(6.dp))
+        SectionTitle(Icons.Rounded.Forum, "आपकी चैट्स", "लंबा दबाओ: पिन / नाम बदलो / ब्लॉक")
+        Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             value = query, onValueChange = { query = it },
             placeholder = { Text("चैट खोजें") }, singleLine = true,
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             modifier = Modifier.fillMaxWidth(), colors = fieldColors()
         )
         Spacer(Modifier.height(6.dp))
@@ -163,10 +177,17 @@ fun ChatTab() {
                                 .background(Brush.linearGradient(listOf(Accent, Violet))),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(if (group) "👥" else name.take(1), color = Bg, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            if (group) Icon(Icons.Rounded.Group, null, tint = Bg, modifier = Modifier.size(24.dp))
+                            else Text(name.take(1), color = Bg, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         }
                         Column(Modifier.weight(1f)) {
-                            Text((if (p in pinned) "📌 " else "") + name, fontWeight = FontWeight.Medium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (p in pinned) {
+                                    Icon(Icons.Rounded.PushPin, null, tint = Accent, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                Text(name, fontWeight = FontWeight.Medium)
+                            }
                             Text(
                                 last?.let {
                                     val who = if (group && it.from != Prefs.myId(ctx))
@@ -186,7 +207,8 @@ fun ChatTab() {
                     }
                     DropdownMenu(expanded = menuFor == p, onDismissRequest = { menuFor = "" }) {
                         DropdownMenuItem(
-                            text = { Text(if (p in pinned) "📌 पिन हटाओ" else "📌 पिन करो") },
+                            text = { Text(if (p in pinned) "पिन हटाओ" else "पिन करो") },
+                            leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
                             onClick = {
                                 Prefs.togglePin(ctx, p)
                                 menuFor = ""
@@ -195,7 +217,8 @@ fun ChatTab() {
                         )
                         if (!group) {
                             DropdownMenuItem(
-                                text = { Text("✏️ नाम बदलो") },
+                                text = { Text("नाम बदलो") },
+                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                                 onClick = {
                                     renameText = Contacts.nameOrNull(ctx, p) ?: ""
                                     renameFor = p
@@ -204,7 +227,13 @@ fun ChatTab() {
                             )
                             val blocked = Prefs.isBlocked(ctx, p)
                             DropdownMenuItem(
-                                text = { Text(if (blocked) "✅ अनब्लॉक" else "🚫 ब्लॉक") },
+                                text = { Text(if (blocked) "अनब्लॉक" else "ब्लॉक") },
+                                leadingIcon = {
+                                    Icon(
+                                        if (blocked) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
+                                        contentDescription = null
+                                    )
+                                },
                                 onClick = {
                                     Prefs.setBlocked(ctx, p, !blocked)
                                     menuFor = ""
