@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -115,12 +116,10 @@ fun CallScreen(onClose: () -> Unit) {
     }
     LaunchedEffect(phase) {
         if (phase == Phase.IDLE) onClose()
-        // Call ke sounds: jud gayi / khatam
         if (phase == Phase.ACTIVE && prev != Phase.ACTIVE) Sounds.play(Sounds.S.CALL_CONNECT)
         if (phase == Phase.IDLE && prev != Phase.IDLE) Sounds.play(Sounds.S.CALL_END)
         prev = phase
     }
-    // Call lagte waqt "tu... tu..." (ringback)
     LaunchedEffect(phase == Phase.OUTGOING) {
         while (CallState.phase == Phase.OUTGOING) {
             Sounds.play(Sounds.S.RINGBACK)
@@ -171,27 +170,36 @@ fun CallScreen(onClose: () -> Unit) {
                 ) {
                     if (CallState.aiHandling) {
                         Icon(
-                            Icons.Rounded.SmartToy, null, tint = Bg,
+                            imageVector = Icons.Rounded.SmartToy,
+                            contentDescription = null,
+                            tint = Bg,
                             modifier = Modifier.size(56.dp)
                         )
                     } else {
                         Text(
-                            label.take(1).ifEmpty { "?" }, fontSize = 44.sp,
-                            fontWeight = FontWeight.Bold, color = Bg
+                            label.take(1).ifEmpty { "?" },
+                            fontSize = 44.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Bg
                         )
                     }
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(label, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 if (CallState.peerName.isNotBlank()) {
-                    Text(CallState.peerId, color = Color.White.copy(alpha = 0.5f), fontSize = 14.sp)
+                    Text(
+                        CallState.peerId,
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 14.sp
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(status, color = Accent, fontSize = 16.sp, textAlign = TextAlign.Center)
                 if (CallState.info.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        CallState.info, color = Color.White.copy(alpha = 0.7f),
+                        CallState.info,
+                        color = Color.White.copy(alpha = 0.7f),
                         textAlign = TextAlign.Center
                     )
                 }
@@ -223,8 +231,10 @@ fun CallScreen(onClose: () -> Unit) {
                 if (humanActive && showPad) {
                     Spacer(Modifier.height(16.dp))
                     listOf(
-                        listOf('1', '2', '3'), listOf('4', '5', '6'),
-                        listOf('7', '8', '9'), listOf('*', '0', '#')
+                        listOf('1', '2', '3'),
+                        listOf('4', '5', '6'),
+                        listOf('7', '8', '9'),
+                        listOf('*', '0', '#')
                     ).forEach { row ->
                         Row(
                             Modifier
@@ -243,7 +253,9 @@ fun CallScreen(onClose: () -> Unit) {
                                             CallManager.sendDigit(k)
                                         },
                                     contentAlignment = Alignment.Center
-                                ) { Text(k.toString(), fontSize = 22.sp) }
+                                ) {
+                                    Text(k.toString(), fontSize = 22.sp)
+                                }
                             }
                         }
                     }
