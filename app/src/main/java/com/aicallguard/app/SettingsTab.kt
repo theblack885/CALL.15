@@ -6,28 +6,14 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -35,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun SettingsTab() {
+fun SettingsScreen() {
     val ctx = LocalContext.current
     var lockOn by remember { mutableStateOf(AppLock.enabled(ctx)) }
     var bio by remember { mutableStateOf(Prefs.bioOn(ctx)) }
@@ -61,80 +47,78 @@ fun SettingsTab() {
         }
     }
 
-    GlassCard {
-        SectionTitle(
-            Icons.Rounded.Lock, "ऐप लॉक",
-            "ऐप खोलने के लिए 4 अंक का PIN. कॉल उठाने के लिए PIN नहीं लगता।"
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("PIN लॉक", modifier = Modifier.weight(1f))
-            Switch(checked = lockOn, onCheckedChange = {
-                pin1 = ""
-                pin2 = ""
-                dialog = if (it) "set" else "off"
-            })
-        }
-        if (lockOn && AppLock.canBiometric(ctx)) {
+    ScreenScaffold(
+        title = "सेटिंग", icon = Icons.Rounded.Settings, onBack = { Nav.back() },
+        subtitle = "लॉक और permissions"
+    ) {
+        GlassCard {
+            SectionTitle(
+                Icons.Rounded.Lock, "ऐप लॉक",
+                "ऐप खोलने के लिए 4 अंक का PIN. कॉल उठाने के लिए PIN नहीं लगता।"
+            )
+            Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("फ़िंगरप्रिंट से खोलना", modifier = Modifier.weight(1f))
-                Switch(checked = bio, onCheckedChange = {
-                    bio = it
-                    Prefs.setBioOn(ctx, it)
+                Text("PIN लॉक", modifier = Modifier.weight(1f), color = Ink)
+                Switch(checked = lockOn, onCheckedChange = {
+                    pin1 = ""
+                    pin2 = ""
+                    dialog = if (it) "set" else "off"
                 })
             }
-        }
-    }
-
-    GlassCard {
-        SectionTitle(
-            Icons.Rounded.NotificationsActive, "लॉक स्क्रीन पर कॉल",
-            "फ़ोन लॉक होने पर भी कॉल की पूरी स्क्रीन दिखे, इसके लिए चालू करें:"
-        )
-        Spacer(Modifier.height(10.dp))
-        IconTextButton(
-            Icons.Rounded.Notifications, "नोटिफ़िकेशन (Floating + Lock screen ON)", Violet, Color.White
-        ) {
-            open(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        IconTextButton(
-            Icons.Rounded.Fullscreen, "पूरी स्क्रीन वाली कॉल (Android 14+)", Violet, Color.White
-        ) {
-            if (Build.VERSION.SDK_INT >= 34) {
-                val nm = ctx.getSystemService(NotificationManager::class.java)
-                if (nm.canUseFullScreenIntent()) toast("पहले से चालू है")
-                else open(
-                    Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
-                        .setData(Uri.parse("package:${ctx.packageName}"))
-                )
-            } else {
-                toast("इस फ़ोन (Android ${Build.VERSION.RELEASE}) पर ये अलग से नहीं चाहिए")
+            if (lockOn && AppLock.canBiometric(ctx)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("फ़िंगरप्रिंट से खोलना", modifier = Modifier.weight(1f), color = Ink)
+                    Switch(checked = bio, onCheckedChange = {
+                        bio = it
+                        Prefs.setBioOn(ctx, it)
+                    })
+                }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        IconTextButton(
-            Icons.Rounded.BatteryChargingFull, "बैटरी: \"Don't optimize\" करें", Violet, Color.White
-        ) { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-        Spacer(Modifier.height(6.dp))
-        IconTextButton(
-            Icons.Rounded.PhoneAndroid, "Xiaomi / Redmi: ऐप की अनुमतियाँ", Violet, Color.White
-        ) {
-            val miui = Intent("miui.intent.action.APP_PERM_EDITOR")
-                .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
-                .putExtra("extra_pkgname", ctx.packageName)
-            open(miui)
+
+        GlassCard {
+            SectionTitle(
+                Icons.Rounded.NotificationsActive, "लॉक स्क्रीन पर कॉल",
+                "फ़ोन लॉक होने पर भी कॉल की पूरी स्क्रीन दिखे, इसके लिए चालू करें:"
+            )
+            Spacer(Modifier.height(10.dp))
+            IconTextButton(Icons.Rounded.Notifications, "नोटिफ़िकेशन (Floating + Lock screen ON)", Violet) {
+                open(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            IconTextButton(Icons.Rounded.Fullscreen, "पूरी स्क्रीन वाली कॉल (Android 14+)", Violet) {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    val nm = ctx.getSystemService(NotificationManager::class.java)
+                    if (nm.canUseFullScreenIntent()) toast("पहले से चालू है")
+                    else open(
+                        Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                            .setData(Uri.parse("package:${ctx.packageName}"))
+                    )
+                } else {
+                    toast("इस फ़ोन (Android ${Build.VERSION.RELEASE}) पर ये अलग से नहीं चाहिए")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            IconTextButton(Icons.Rounded.BatteryChargingFull, "बैटरी: \"Don't optimize\" करें", Violet) {
+                open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+            Spacer(Modifier.height(6.dp))
+            IconTextButton(Icons.Rounded.PhoneAndroid, "Xiaomi / Redmi: ऐप की अनुमतियाँ", Violet) {
+                val miui = Intent("miui.intent.action.APP_PERM_EDITOR")
+                    .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                    .putExtra("extra_pkgname", ctx.packageName)
+                open(miui)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Redmi में चालू करें:\n• Show on lock screen\n• Display pop-up windows while running in background\n" +
+                    "• Start in background (Autostart)\nऔर Recent apps में ऐप को लॉक करें।",
+                fontSize = 12.sp, color = Muted
+            )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Redmi में चालू करें:\n• Show on lock screen\n• Display pop-up windows while running in background\n" +
-                "• Start in background (Autostart)\nऔर Recent apps में ऐप को लॉक करें।",
-            fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f),
-            modifier = Modifier.padding(top = 2.dp)
-        )
     }
 
     if (dialog == "set") {
