@@ -10,22 +10,11 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,7 +35,7 @@ fun loadBtDevices(ctx: Context): List<Pair<String, String>> = try {
 }
 
 @Composable
-fun BtTab() {
+fun BluetoothScreen() {
     val ctx = LocalContext.current
     var devices by remember { mutableStateOf(loadBtDevices(ctx)) }
     val listening = BtState.listening
@@ -84,73 +73,71 @@ fun BtTab() {
         }
     }
 
-    GlassCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                SectionTitle(
-                    Icons.Rounded.Bluetooth, "Bluetooth कॉल रिसीव करना",
-                    if (listening) "चालू • पास के paired फ़ोन कॉल कर सकते हैं" else "बंद"
-                )
+    ScreenScaffold(
+        title = "ब्लूटूथ", icon = Icons.Rounded.Bluetooth, onBack = { Nav.back() },
+        subtitle = "बिना इंटरनेट पास के फ़ोन से कॉल"
+    ) {
+        GlassCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    SectionTitle(
+                        Icons.Rounded.Bluetooth, "Bluetooth कॉल रिसीव करना",
+                        if (listening) "चालू • पास के paired फ़ोन कॉल कर सकते हैं" else "बंद"
+                    )
+                }
+                Switch(checked = listening, onCheckedChange = { setBtListening(it) })
             }
-            Switch(checked = listening, onCheckedChange = { setBtListening(it) })
         }
-    }
 
-    GlassCard {
-        SectionTitle(Icons.Rounded.Smartphone, "Paired फ़ोन")
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "सामने वाले फ़ोन में भी ये ऐप चालू हो और उसमें \"Bluetooth कॉल रिसीव करना\" ON हो।",
-            color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp
-        )
-        Spacer(Modifier.height(8.dp))
-        if (devices.isEmpty()) {
+        GlassCard {
+            SectionTitle(Icons.Rounded.Smartphone, "Paired फ़ोन")
+            Spacer(Modifier.height(4.dp))
             Text(
-                "कोई paired device नहीं मिला (या Bluetooth permission बाकी है)।",
-                color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp
+                "सामने वाले फ़ोन में भी ये ऐप चालू हो और उसमें \"Bluetooth कॉल रिसीव करना\" ON हो।",
+                color = Muted, fontSize = 12.sp
             )
-        } else {
-            devices.forEach { (name, address) ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    IconTile(Icons.Rounded.Smartphone, size = 42.dp)
-                    Column(Modifier.weight(1f)) {
-                        Text(name, fontWeight = FontWeight.Medium)
-                        Text(address, fontSize = 11.sp, color = Color.White.copy(alpha = 0.45f))
-                    }
-                    RoundIcon(Icons.Rounded.Call, Green, 48.dp) {
-                        if (needBtPerm()) return@RoundIcon
-                        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
-                            != PackageManager.PERMISSION_GRANTED
-                        ) {
-                            toast("माइक की permission दीजिए")
-                            perm.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
-                            return@RoundIcon
+            Spacer(Modifier.height(8.dp))
+            if (devices.isEmpty()) {
+                Text("कोई paired device नहीं मिला (या Bluetooth permission बाकी है)।", color = Muted, fontSize = 13.sp)
+            } else {
+                devices.forEach { (name, address) ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        IconTile(Icons.Rounded.Smartphone, size = 42.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(name, fontWeight = FontWeight.Medium, color = Ink)
+                            Text(address, fontSize = 11.sp, color = Muted)
                         }
-                        val err = CallManager.startBtCall(ctx, address)
-                        if (err != null) toast(err)
-                        else ctx.startActivity(Intent(ctx, CallActivity::class.java))
+                        RoundIcon(Icons.Rounded.Call, Green, 48.dp) {
+                            if (needBtPerm()) return@RoundIcon
+                            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                                != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                toast("माइक की permission दीजिए")
+                                perm.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                                return@RoundIcon
+                            }
+                            val err = CallManager.startBtCall(ctx, address)
+                            if (err != null) toast(err)
+                            else ctx.startActivity(Intent(ctx, CallActivity::class.java))
+                        }
                     }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            IconTextButton(Icons.Rounded.BluetoothSearching, "नया फ़ोन pair करो (Bluetooth settings)", Violet) {
+                devices = loadBtDevices(ctx)
+                ctx.startActivity(
+                    Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            IconTextButton(Icons.Rounded.Refresh, "लिस्ट रिफ्रेश करो", Chip, Ink) {
+                devices = loadBtDevices(ctx)
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        IconTextButton(
-            Icons.Rounded.BluetoothSearching, "नया फ़ोन pair करो (Bluetooth settings)", Violet, Color.White
-        ) {
-            devices = loadBtDevices(ctx)
-            ctx.startActivity(
-                Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        IconTextButton(
-            Icons.Rounded.Refresh, "लिस्ट रिफ्रेश करो", Color.White.copy(alpha = 0.1f), Color.White
-        ) { devices = loadBtDevices(ctx) }
     }
 }
