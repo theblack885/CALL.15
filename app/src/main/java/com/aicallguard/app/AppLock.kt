@@ -8,33 +8,18 @@ import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Backspace
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -146,69 +131,61 @@ fun LockScreen(activity: ComponentActivity) {
     }
 
     @Composable
-    fun Key(label: String?, icon: ImageVector? = null, tint: Color = Color.White, onClick: () -> Unit) {
+    fun Key(label: String?, icon: ImageVector? = null, tint: Color = Ink, onClick: () -> Unit) {
         Box(
             Modifier
                 .size(72.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
+                .background(Chip)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
             if (icon != null) Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
-            else Text(label ?: "", fontSize = 26.sp, fontWeight = FontWeight.Medium)
+            else Text(label ?: "", fontSize = 26.sp, fontWeight = FontWeight.Medium, color = Ink)
         }
     }
 
-    Box(
+    Column(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF0B1020), Bg)))
+            .background(Bg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            IconTile(Icons.Rounded.Lock, size = 64.dp)
-            Spacer(Modifier.height(14.dp))
-            Text("AI Call Guard", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (error) "गलत PIN, दोबारा डालिए" else "PIN डालिए",
-                color = if (error) Danger else Color.White.copy(alpha = 0.6f)
-            )
-            Spacer(Modifier.height(24.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                repeat(4) { i ->
-                    Box(
-                        Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(if (i < pin.length) Accent else Color.White.copy(alpha = 0.2f))
-                    )
-                }
+        IconTile(Icons.Rounded.Lock, size = 64.dp)
+        Spacer(Modifier.height(14.dp))
+        Text("AI Call Guard", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Spacer(Modifier.height(6.dp))
+        Text(if (error) "गलत PIN, दोबारा डालिए" else "PIN डालिए", color = if (error) Danger else Muted)
+        Spacer(Modifier.height(24.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            repeat(4) { i ->
+                Box(
+                    Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(if (i < pin.length) Accent else Line)
+                )
             }
-            Spacer(Modifier.height(32.dp))
-            listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9")).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                    row.forEach { k -> Key(k) { press(k) } }
-                }
-            }
+        }
+        Spacer(Modifier.height(32.dp))
+        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9")).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                if (bio) {
-                    Key(null, Icons.Rounded.Fingerprint, Accent) { AppLock.promptBiometric(activity) }
-                } else {
-                    Spacer(Modifier.width(72.dp))
-                }
-                Key("0") { press("0") }
-                Key(null, Icons.Rounded.Backspace) {
-                    if (pin.isNotEmpty()) pin = pin.dropLast(1)
-                }
+                row.forEach { k -> Key(k) { press(k) } }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            if (bio) {
+                Key(null, Icons.Rounded.Fingerprint, Accent) { AppLock.promptBiometric(activity) }
+            } else {
+                Spacer(Modifier.width(72.dp))
+            }
+            Key("0") { press("0") }
+            Key(null, Icons.Rounded.Backspace) {
+                if (pin.isNotEmpty()) pin = pin.dropLast(1)
             }
         }
     }
