@@ -4,35 +4,16 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,12 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-private val AMBER = Color(0xFFFFC857)
-
 class CallActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        lightEdge()
         Sounds.init(this)
         handleAction(intent)
         setContent { GuardTheme { CallScreen(onClose = { finish() }) } }
@@ -86,16 +65,16 @@ private fun ActionBtn(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         RoundIcon(
             icon = icon,
-            bg = if (active) activeColor else Color.White.copy(alpha = 0.12f),
+            bg = if (active) activeColor else Chip,
             boxSize = 58.dp,
-            tint = if (active) Bg else Color.White,
+            tint = if (active) Color.White else Ink,
             onClick = {
                 Sounds.play(Sounds.S.TAP)
                 onClick()
             }
         )
         Spacer(Modifier.height(4.dp))
-        Text(label, fontSize = 11.sp, color = Color.White.copy(alpha = 0.7f))
+        Text(label, fontSize = 11.sp, color = Muted)
     }
 }
 
@@ -144,7 +123,7 @@ fun CallScreen(onClose: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF111A33), Bg)))
+            .background(Brush.verticalGradient(listOf(Color(0xFFD9F2EE), Bg)))
     ) {
         Column(
             Modifier
@@ -169,52 +148,29 @@ fun CallScreen(onClose: () -> Unit) {
                     contentAlignment = Alignment.Center
                 ) {
                     if (CallState.aiHandling) {
-                        Icon(
-                            imageVector = Icons.Rounded.SmartToy,
-                            contentDescription = null,
-                            tint = Bg,
-                            modifier = Modifier.size(56.dp)
-                        )
+                        Icon(Icons.Rounded.SmartToy, null, tint = Color.White, modifier = Modifier.size(56.dp))
                     } else {
                         Text(
-                            label.take(1).ifEmpty { "?" },
-                            fontSize = 44.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Bg
+                            label.take(1).ifEmpty { "?" }, fontSize = 44.sp,
+                            fontWeight = FontWeight.Bold, color = Color.White
                         )
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                Text(label, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text(label, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
                 if (CallState.peerName.isNotBlank()) {
-                    Text(
-                        CallState.peerId,
-                        color = Color.White.copy(alpha = 0.5f),
-                        fontSize = 14.sp
-                    )
+                    Text(CallState.peerId, color = Muted, fontSize = 14.sp)
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(status, color = Accent, fontSize = 16.sp, textAlign = TextAlign.Center)
                 if (CallState.info.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        CallState.info,
-                        color = Color.White.copy(alpha = 0.7f),
-                        textAlign = TextAlign.Center
-                    )
+                    Text(CallState.info, color = Muted, textAlign = TextAlign.Center)
                 }
-                if (CallState.remoteHold) {
-                    Notice(Icons.Rounded.Pause, "सामने वाले ने आपको होल्ड पर रखा है", AMBER)
-                }
-                if (CallState.onHold) {
-                    Notice(Icons.Rounded.Pause, "आपने कॉल होल्ड पर रखी है", AMBER)
-                }
-                if (CallState.recording) {
-                    Notice(Icons.Rounded.FiberManualRecord, "रिकॉर्डिंग चालू", Danger)
-                }
-                if (CallState.remoteRecording) {
-                    Notice(Icons.Rounded.FiberManualRecord, "सामने वाला कॉल रिकॉर्ड कर रहा है", Danger)
-                }
+                if (CallState.remoteHold) Notice(Icons.Rounded.Pause, "सामने वाले ने आपको होल्ड पर रखा है", Amber)
+                if (CallState.onHold) Notice(Icons.Rounded.Pause, "आपने कॉल होल्ड पर रखी है", Amber)
+                if (CallState.recording) Notice(Icons.Rounded.FiberManualRecord, "रिकॉर्डिंग चालू", Danger)
+                if (CallState.remoteRecording) Notice(Icons.Rounded.FiberManualRecord, "सामने वाला कॉल रिकॉर्ड कर रहा है", Danger)
 
                 if (humanActive && showNote) {
                     Spacer(Modifier.height(16.dp))
@@ -231,15 +187,11 @@ fun CallScreen(onClose: () -> Unit) {
                 if (humanActive && showPad) {
                     Spacer(Modifier.height(16.dp))
                     listOf(
-                        listOf('1', '2', '3'),
-                        listOf('4', '5', '6'),
-                        listOf('7', '8', '9'),
-                        listOf('*', '0', '#')
+                        listOf('1', '2', '3'), listOf('4', '5', '6'),
+                        listOf('7', '8', '9'), listOf('*', '0', '#')
                     ).forEach { row ->
                         Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
                             row.forEach { k ->
@@ -247,15 +199,13 @@ fun CallScreen(onClose: () -> Unit) {
                                     Modifier
                                         .size(58.dp)
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .background(Chip)
                                         .clickable {
                                             Sounds.dtmf(k)
                                             CallManager.sendDigit(k)
                                         },
                                     contentAlignment = Alignment.Center
-                                ) {
-                                    Text(k.toString(), fontSize = 22.sp)
-                                }
+                                ) { Text(k.toString(), fontSize = 22.sp, color = Ink) }
                             }
                         }
                     }
@@ -284,46 +234,30 @@ fun CallScreen(onClose: () -> Unit) {
                     Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         ActionBtn(
                             if (CallState.muted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
                             "म्यूट", CallState.muted
                         ) { CallManager.toggleMute() }
-                        ActionBtn(
-                            Icons.Rounded.VolumeUp, "स्पीकर", CallState.speaker
-                        ) { CallManager.toggleSpeaker() }
+                        ActionBtn(Icons.Rounded.VolumeUp, "स्पीकर", CallState.speaker) { CallManager.toggleSpeaker() }
                         ActionBtn(
                             if (CallState.onHold) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                            "होल्ड", CallState.onHold, AMBER
+                            "होल्ड", CallState.onHold, Amber
                         ) { CallManager.toggleHold() }
                     }
                     Spacer(Modifier.height(14.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        ActionBtn(
-                            Icons.Rounded.FiberManualRecord, "रिकॉर्ड",
-                            CallState.recording, Danger
-                        ) { CallManager.toggleRecord() }
-                        ActionBtn(
-                            Icons.Rounded.Dialpad, "कीपैड", showPad
-                        ) { showPad = !showPad }
-                        ActionBtn(
-                            Icons.Rounded.EditNote, "नोट", showNote
-                        ) { showNote = !showNote }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        ActionBtn(Icons.Rounded.FiberManualRecord, "रिकॉर्ड", CallState.recording, Danger) {
+                            CallManager.toggleRecord()
+                        }
+                        ActionBtn(Icons.Rounded.Dialpad, "कीपैड", showPad) { showPad = !showPad }
+                        ActionBtn(Icons.Rounded.EditNote, "नोट", showNote) { showNote = !showNote }
                     }
                     Spacer(Modifier.height(18.dp))
                     RoundIcon(Icons.Rounded.CallEnd, Danger, 72.dp) { CallManager.hangup() }
                 }
 
-                else -> Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center
-                ) {
+                else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     RoundIcon(Icons.Rounded.CallEnd, Danger, 76.dp) { CallManager.hangup() }
                 }
             }
