@@ -21,7 +21,22 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -30,16 +45,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AttachFile
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -264,9 +288,18 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(Accent, Violet))),
                     contentAlignment = Alignment.Center
-                ) { Text(if (group) "👥" else title.take(1), color = Bg, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                ) {
+                    if (group) Icon(Icons.Rounded.Group, null, tint = Bg, modifier = Modifier.size(22.dp))
+                    else Text(title.take(1), color = Bg, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text(title + if (blocked) "  🚫" else "", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        if (blocked) {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(Icons.Rounded.Block, null, tint = Danger, modifier = Modifier.size(15.dp))
+                        }
+                    }
                     Text(
                         if (group) "${ChatRepo.members(peer).size} सदस्य" else "ID: $peer",
                         fontSize = 11.sp, color = Color.White.copy(alpha = 0.5f)
@@ -282,33 +315,59 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = "more")
                     }
                     DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                        DropdownMenuItem(text = { Text("🔍 चैट में खोजें") }, onClick = {
-                            moreMenu = false
-                            searching = !searching
-                            if (!searching) query = ""
-                        })
+                        DropdownMenuItem(
+                            text = { Text("चैट में खोजें") },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                            onClick = {
+                                moreMenu = false
+                                searching = !searching
+                                if (!searching) query = ""
+                            }
+                        )
                         if (group) {
-                            DropdownMenuItem(text = { Text("👥 सदस्य देखो") }, onClick = {
-                                moreMenu = false
-                                dialog = "members"
-                            })
-                            DropdownMenuItem(text = { Text("➕ सदस्य जोड़ो") }, onClick = {
-                                moreMenu = false
-                                dialogText = ""
-                                dialog = "addmember"
-                            })
-                            DropdownMenuItem(text = { Text("🚪 ग्रुप छोड़ो") }, onClick = {
-                                moreMenu = false
-                                dialog = "leave"
-                            })
-                        } else {
-                            DropdownMenuItem(text = { Text("✏️ कॉन्टैक्ट का नाम") }, onClick = {
-                                moreMenu = false
-                                dialogText = Contacts.nameOrNull(ctx, peer) ?: ""
-                                dialog = "name"
-                            })
                             DropdownMenuItem(
-                                text = { Text(if (blocked) "✅ अनब्लॉक" else "🚫 ब्लॉक करो") },
+                                text = { Text("सदस्य देखो") },
+                                leadingIcon = { Icon(Icons.Rounded.Group, contentDescription = null) },
+                                onClick = {
+                                    moreMenu = false
+                                    dialog = "members"
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("सदस्य जोड़ो") },
+                                leadingIcon = { Icon(Icons.Rounded.PersonAdd, contentDescription = null) },
+                                onClick = {
+                                    moreMenu = false
+                                    dialogText = ""
+                                    dialog = "addmember"
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("ग्रुप छोड़ो") },
+                                leadingIcon = { Icon(Icons.Rounded.PersonRemove, contentDescription = null) },
+                                onClick = {
+                                    moreMenu = false
+                                    dialog = "leave"
+                                }
+                            )
+                        } else {
+                            DropdownMenuItem(
+                                text = { Text("कॉन्टैक्ट का नाम") },
+                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                onClick = {
+                                    moreMenu = false
+                                    dialogText = Contacts.nameOrNull(ctx, peer) ?: ""
+                                    dialog = "name"
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (blocked) "अनब्लॉक" else "ब्लॉक करो") },
+                                leadingIcon = {
+                                    Icon(
+                                        if (blocked) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
+                                        contentDescription = null
+                                    )
+                                },
                                 onClick = {
                                     moreMenu = false
                                     Prefs.setBlocked(ctx, peer, !blocked)
@@ -324,6 +383,7 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                 OutlinedTextField(
                     value = query, onValueChange = { query = it },
                     placeholder = { Text("मैसेज में खोजें") }, singleLine = true,
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     colors = fieldColors()
                 )
@@ -332,10 +392,19 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
             // ---- messages ----
             if (list.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (query.isNotBlank()) "कुछ नहीं मिला" else "अभी कोई मैसेज नहीं।\nपहला मैसेज भेजिए 👋",
-                        color = Color.White.copy(alpha = 0.45f), textAlign = TextAlign.Center
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            if (query.isNotBlank()) Icons.Rounded.SearchOff else Icons.Rounded.Chat,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.25f),
+                            modifier = Modifier.size(56.dp)
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            if (query.isNotBlank()) "कुछ नहीं मिला" else "अभी कोई मैसेज नहीं।\nपहला मैसेज भेजिए",
+                            color = Color.White.copy(alpha = 0.45f), textAlign = TextAlign.Center
+                        )
+                    }
                 }
             } else {
                 LazyColumn(
@@ -366,7 +435,12 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
             // ---- uploads ----
             ChatRepo.uploads.values.filter { it.peer == peer }.forEach { u ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    Text("⬆ ${u.name} • ${u.percent}%", fontSize = 12.sp, color = Accent)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.CloudUpload, null, tint = Accent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("${u.name} • ${u.percent}%", fontSize = 12.sp, color = Accent)
+                    }
+                    Spacer(Modifier.height(4.dp))
                     LinearProgressIndicator(
                         progress = { u.percent / 100f },
                         modifier = Modifier.fillMaxWidth()
@@ -375,7 +449,8 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
             }
 
             // ---- reply / edit banner ----
-            val banner = editing?.let { "✏️ संपादित कर रहे हैं" } ?: replyTo?.let { "↩ " + ChatRepo.quote(it) }
+            val bannerIcon = if (editing != null) Icons.Rounded.Edit else Icons.Rounded.Reply
+            val banner = editing?.let { "संपादित कर रहे हैं" } ?: replyTo?.let { ChatRepo.quote(it) }
             if (banner != null) {
                 Row(
                     Modifier
@@ -386,6 +461,8 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                         .padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Icon(bannerIcon, null, tint = Accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(banner, fontSize = 12.sp, maxLines = 2, modifier = Modifier.weight(1f))
                     IconButton(onClick = {
                         if (editing != null) text = ""
@@ -406,14 +483,19 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                     IconButton(onClick = {
                         recorder.cancel()
                         recording = false
-                    }) { Icon(Icons.Rounded.Close, contentDescription = "cancel", tint = Danger) }
-                    Text("🔴 रिकॉर्ड हो रहा है  ${fmtDur(recMs)}", modifier = Modifier.weight(1f), color = Danger)
-                    IconButton(onClick = {
+                    }) { Icon(Icons.Rounded.Delete, contentDescription = "cancel", tint = Danger) }
+                    Icon(Icons.Rounded.FiberManualRecord, null, tint = Danger, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "रिकॉर्ड हो रहा है  ${fmtDur(recMs)}",
+                        modifier = Modifier.weight(1f), color = Danger
+                    )
+                    RoundIcon(Icons.AutoMirrored.Rounded.Send, Accent, 48.dp, Bg) {
                         val r = recorder.stop()
                         recording = false
                         if (r != null) ChatRepo.sendVoice(peer, r.first, r.second)
                         else toast("बहुत छोटा रिकॉर्ड, भेजा नहीं")
-                    }) { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "send", tint = Accent) }
+                    }
                 }
             } else {
                 Row(
@@ -425,18 +507,30 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                             Icon(Icons.Rounded.AttachFile, contentDescription = "attach", tint = Accent)
                         }
                         DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
-                            DropdownMenuItem(text = { Text("🖼  फ़ोटो") }, onClick = {
-                                attachMenu = false
-                                pickImg.launch("image/*")
-                            })
-                            DropdownMenuItem(text = { Text("🎥  वीडियो (8 MB तक)") }, onClick = {
-                                attachMenu = false
-                                pickVid.launch("video/*")
-                            })
-                            DropdownMenuItem(text = { Text("📎  फ़ाइल (8 MB तक)") }, onClick = {
-                                attachMenu = false
-                                pickFile.launch("*/*")
-                            })
+                            DropdownMenuItem(
+                                text = { Text("फ़ोटो") },
+                                leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
+                                onClick = {
+                                    attachMenu = false
+                                    pickImg.launch("image/*")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("वीडियो (8 MB तक)") },
+                                leadingIcon = { Icon(Icons.Rounded.Videocam, contentDescription = null) },
+                                onClick = {
+                                    attachMenu = false
+                                    pickVid.launch("video/*")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("फ़ाइल (8 MB तक)") },
+                                leadingIcon = { Icon(Icons.Rounded.InsertDriveFile, contentDescription = null) },
+                                onClick = {
+                                    attachMenu = false
+                                    pickFile.launch("*/*")
+                                }
+                            )
                         }
                     }
                     OutlinedTextField(
@@ -448,16 +542,12 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
                         shape = RoundedCornerShape(26.dp),
                         colors = fieldColors()
                     )
+                    Spacer(Modifier.width(6.dp))
                     if (text.isBlank() && editing == null) {
-                        IconButton(onClick = { startVoice() }) {
-                            Icon(Icons.Rounded.Mic, contentDescription = "voice", tint = Accent)
-                        }
+                        RoundIcon(Icons.Rounded.Mic, Accent, 48.dp, Bg) { startVoice() }
                     } else {
-                        IconButton(onClick = { sendNow() }, enabled = text.isNotBlank()) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.Send, contentDescription = "send",
-                                tint = if (text.isNotBlank()) Accent else Color.White.copy(alpha = 0.3f)
-                            )
+                        RoundIcon(Icons.AutoMirrored.Rounded.Send, Accent, 48.dp, Bg) {
+                            if (text.isNotBlank()) sendNow()
                         }
                     }
                 }
@@ -513,7 +603,14 @@ fun ChatScreen(peer: String, onBack: () -> Unit) {
             text = {
                 Column {
                     ChatRepo.members(peer).forEach {
-                        Text("• " + Contacts.display(ctx, it) + if (it == me) "  (आप)" else "")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(vertical = 3.dp)
+                        ) {
+                            Icon(Icons.Rounded.Person, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(Contacts.display(ctx, it) + if (it == me) "  (आप)" else "")
+                        }
                     }
                 }
             },
@@ -570,10 +667,14 @@ fun Bubble(
                 .padding(8.dp)
         ) {
             if (m.deleted) {
-                Text(
-                    "🚫 यह मैसेज हटा दिया गया", color = fg.copy(alpha = 0.7f),
-                    fontStyle = FontStyle.Italic, fontSize = 14.sp
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Block, null, tint = fg.copy(alpha = 0.7f), modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "यह मैसेज हटा दिया गया", color = fg.copy(alpha = 0.7f),
+                        fontStyle = FontStyle.Italic, fontSize = 14.sp
+                    )
+                }
             } else {
                 if (showSender && !mine) {
                     Text(
@@ -583,14 +684,19 @@ fun Bubble(
                     )
                 }
                 if (m.reply.isNotBlank()) {
-                    Box(
+                    Row(
                         Modifier
                             .fillMaxWidth()
                             .padding(bottom = 4.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(fg.copy(alpha = 0.12f))
-                            .padding(6.dp)
-                    ) { Text(m.reply, fontSize = 12.sp, color = fg.copy(alpha = 0.8f), maxLines = 2) }
+                            .padding(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Reply, null, tint = fg.copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(m.reply, fontSize = 12.sp, color = fg.copy(alpha = 0.8f), maxLines = 2)
+                    }
                 }
                 when (m.type) {
                     "image", "video" -> {
@@ -606,7 +712,10 @@ fun Bubble(
                                 Image(bmp, contentDescription = null, contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize())
                             } else {
-                                Text(if (m.type == "image") "🖼 फ़ोटो" else "🎥 वीडियो", color = Color.White)
+                                Icon(
+                                    if (m.type == "image") Icons.Rounded.Image else Icons.Rounded.Videocam,
+                                    null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(40.dp)
+                                )
                             }
                             if (m.type == "video") {
                                 Box(
@@ -625,22 +734,26 @@ fun Bubble(
                         val prog = if (playing && m.dur > 0)
                             (VoicePlayer.position.toFloat() / m.dur).coerceIn(0f, 1f) else 0f
                         Row(Modifier.width(210.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { VoicePlayer.toggle(m) }) {
-                                Icon(
-                                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = "play", tint = fg
-                                )
-                            }
+                            RoundIcon(
+                                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                if (mine) Bg else Accent, 40.dp,
+                                if (mine) Accent else Bg
+                            ) { VoicePlayer.toggle(m) }
+                            Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 LinearProgressIndicator(
                                     progress = { prog },
                                     modifier = Modifier.fillMaxWidth(),
                                     color = fg, trackColor = fg.copy(alpha = 0.25f)
                                 )
-                                Text(
-                                    "🎤 " + fmtDur(m.dur), fontSize = 11.sp,
-                                    color = fg.copy(alpha = 0.7f), modifier = Modifier.padding(top = 2.dp)
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Mic, null, tint = fg.copy(alpha = 0.7f), modifier = Modifier.size(12.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(fmtDur(m.dur), fontSize = 11.sp, color = fg.copy(alpha = 0.7f))
+                                }
                             }
                         }
                     }
@@ -648,7 +761,7 @@ fun Bubble(
                         Modifier.padding(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Description, null, tint = fg, modifier = Modifier.size(34.dp))
+                        Icon(Icons.Rounded.InsertDriveFile, null, tint = fg, modifier = Modifier.size(34.dp))
                         Column(Modifier.padding(start = 8.dp)) {
                             Text(m.name, color = fg, fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 2)
                             Text(fmtSize(m.size) + " • खोलने के लिए टैप करें", color = fg.copy(alpha = 0.7f), fontSize = 11.sp)
@@ -657,44 +770,74 @@ fun Bubble(
                     else -> Text(m.text, color = fg, fontSize = 15.sp)
                 }
             }
-            Text(
-                (if (m.edited && !m.deleted) "संपादित  " else "") + time +
-                    if (mine) (if (m.pending) "  🕓" else "  ✓") else "",
-                color = fg.copy(alpha = 0.6f), fontSize = 10.sp,
-                modifier = Modifier.align(Alignment.End).padding(top = 2.dp)
-            )
+            Row(
+                Modifier.align(Alignment.End).padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (m.edited && !m.deleted) {
+                    Text("संपादित  ", color = fg.copy(alpha = 0.6f), fontSize = 10.sp)
+                }
+                Text(time, color = fg.copy(alpha = 0.6f), fontSize = 10.sp)
+                if (mine) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        if (m.pending) Icons.Rounded.Schedule else Icons.Rounded.DoneAll,
+                        null, tint = fg.copy(alpha = 0.7f), modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
 
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (!m.deleted) {
-                    DropdownMenuItem(text = { Text("↩ जवाब दो") }, onClick = {
-                        menu = false
-                        onReply(m)
-                    })
-                    if (m.type == "text") {
-                        DropdownMenuItem(text = { Text("📋 कॉपी") }, onClick = {
+                    DropdownMenuItem(
+                        text = { Text("जवाब दो") },
+                        leadingIcon = { Icon(Icons.Rounded.Reply, contentDescription = null) },
+                        onClick = {
                             menu = false
-                            val cm = ctx.getSystemService(ClipboardManager::class.java)
-                            cm.setPrimaryClip(ClipData.newPlainText("msg", m.text))
-                            Toast.makeText(ctx, "कॉपी हो गया", Toast.LENGTH_SHORT).show()
-                        })
+                            onReply(m)
+                        }
+                    )
+                    if (m.type == "text") {
+                        DropdownMenuItem(
+                            text = { Text("कॉपी") },
+                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                            onClick = {
+                                menu = false
+                                val cm = ctx.getSystemService(ClipboardManager::class.java)
+                                cm.setPrimaryClip(ClipData.newPlainText("msg", m.text))
+                                Toast.makeText(ctx, "कॉपी हो गया", Toast.LENGTH_SHORT).show()
+                            }
+                        )
                     }
                     if (mine && m.type == "text") {
-                        DropdownMenuItem(text = { Text("✏️ संपादित करो") }, onClick = {
-                            menu = false
-                            onEdit(m)
-                        })
+                        DropdownMenuItem(
+                            text = { Text("संपादित करो") },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                            onClick = {
+                                menu = false
+                                onEdit(m)
+                            }
+                        )
                     }
                     if (mine) {
-                        DropdownMenuItem(text = { Text("🗑 सबके लिए हटाओ") }, onClick = {
-                            menu = false
-                            ChatRepo.deleteForAll(m)
-                        })
+                        DropdownMenuItem(
+                            text = { Text("सबके लिए हटाओ") },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                            onClick = {
+                                menu = false
+                                ChatRepo.deleteForAll(m)
+                            }
+                        )
                     }
                 }
-                DropdownMenuItem(text = { Text("🗑 सिर्फ़ मेरे लिए हटाओ") }, onClick = {
-                    menu = false
-                    ChatRepo.deleteForMe(m)
-                })
+                DropdownMenuItem(
+                    text = { Text("सिर्फ़ मेरे लिए हटाओ") },
+                    leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        ChatRepo.deleteForMe(m)
+                    }
+                )
             }
         }
     }
