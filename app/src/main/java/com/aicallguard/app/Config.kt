@@ -7,7 +7,10 @@ object Config {
     const val TURN_USER = ""
     const val TURN_PASS = ""
 
-    const val RING_TIMEOUT_MS = 45_000L
+    // 10 ring x 4 second = 40 second
+    const val RING_TIMEOUT_MS = 40_000L
+    // Block / busy hone par bhi caller ko itni der ring sunayi deti hai
+    const val BUSY_DELAY_MS = 5_000L
     const val CONNECT_TIMEOUT_MS = 25_000L
     const val MAX_AI_ROUNDS = 12
 
