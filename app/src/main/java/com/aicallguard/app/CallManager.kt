@@ -2,10 +2,14 @@ package com.aicallguard.app
 
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
+import androidx.compose.ui.graphics.asImageBitmap
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentReference
@@ -25,11 +29,12 @@ import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sin
 
 /**
  * Poora calling system.
- * Do raaste: (1) Internet: Firebase se signaling + WebRTC DataChannel.
+ * Do raaste: (1) Internet: Firebase se signaling + WebRTC DataChannel (audio, ctl, video).
  *            (2) Bluetooth: seedha RFCOMM link (internet ke bina).
  */
 object CallManager {
@@ -40,6 +45,7 @@ object CallManager {
     private var pc: PeerConnection? = null
     private var audioDc: DataChannel? = null
     private var ctlDc: DataChannel? = null
+    @Volatile private var videoDc: DataChannel? = null
     private var callDoc: DocumentReference? = null
     private val regs = mutableListOf<ListenerRegistration>()
 
@@ -60,6 +66,9 @@ object CallManager {
     @Volatile private var recorder: CallRecorder? = null
     @Volatile private var ringbackOn = false
     private var timeoutRunnable: Runnable? = null
+    private var busyRunnable: Runnable? = null
+    private var dialStartedAt = 0L
+    private val videoBusy = AtomicBoolean(false)
 
     private fun db() = FirebaseFirestore.getInstance()
 
@@ -88,6 +97,8 @@ object CallManager {
         recordedThisCall = false
         isBt = false
         btLink = null
+        busyRunnable?.let { main.removeCallbacks(it) }
+        busyRunnable = null
         CallState.muted = false
         CallState.speaker = false
         CallState.aiHandling = false
@@ -99,6 +110,12 @@ object CallManager {
         CallState.recording = false
         CallState.remoteRecording = false
         CallState.note = ""
+        CallState.isVideo = false
+        CallState.cameraOn = true
+        CallState.frontCamera = true
+        CallState.remoteFrame = null
+        CallState.localFrame = null
+        CallState.announcing = false
     }
 
     // ================= Bluetooth =================
@@ -213,7 +230,7 @@ object CallManager {
     // ================= Internet: Outgoing =================
 
     /** Error ho to message lautata hai, warna null. */
-    fun startCall(ctx: Context, toId: String): String? {
+    fun startCall(ctx: Context, toId: String, video: Boolean = false): String? {
         app = ctx.applicationContext
         if (CallState.phase != Phase.IDLE) return "पहले से एक कॉल चल रही है"
         val me = Prefs.myId(app)
@@ -223,6 +240,8 @@ object CallManager {
         CallState.phase = Phase.OUTGOING
         CallState.peerId = toId
         CallState.peerName = Contacts.nameOrNull(app, toId) ?: ""
+        CallState.isVideo = video
+        dialStartedAt = SystemClock.elapsedRealtime()
 
         val doc = db().collection("calls").document()
         callDoc = doc
@@ -238,6 +257,14 @@ object CallManager {
         ctlDc = c
         a.registerObserver(DcObs(a))
         c.registerObserver(DcObs(c))
+        if (video) {
+            val v = p.createDataChannel("video", DataChannel.Init().apply {
+                ordered = false
+                maxRetransmits = 0
+            })
+            videoDc = v
+            v.registerObserver(DcObs(v))
+        }
 
         p.createOffer(sdpObs(onCreate = { sdp ->
             pc?.setLocalDescription(sdpObs(onSet = {
@@ -247,6 +274,7 @@ object CallManager {
                         "fromName" to Prefs.name(app),
                         "to" to toId,
                         "status" to "ringing",
+                        "video" to video,
                         "offer" to mapOf("type" to "offer", "sdp" to sdp.description),
                         "createdAt" to FieldValue.serverTimestamp()
                     )
@@ -254,22 +282,51 @@ object CallManager {
                 main.post {
                     watchDoc(doc)
                     watchCandidates("calleeCandidates")
-                    scheduleTimeout(Config.RING_TIMEOUT_MS, "कोई जवाब नहीं")
+                    scheduleTimeout(Config.RING_TIMEOUT_MS, "कोई जवाब नहीं", true)
                 }
             }), sdp)
         }), MediaConstraints())
         return null
     }
 
-    private fun scheduleTimeout(ms: Long, msg: String) {
+    private fun scheduleTimeout(ms: Long, msg: String, announceNoAnswer: Boolean = false) {
         timeoutRunnable?.let { main.removeCallbacks(it) }
         val r = Runnable {
-            if (CallState.phase != Phase.IDLE && CallState.phase != Phase.ACTIVE) {
+            if (announceNoAnswer && isCaller && !isBt && CallState.phase == Phase.OUTGOING) {
+                announceThenEnd("noanswer")
+            } else if (CallState.phase != Phase.IDLE && CallState.phase != Phase.ACTIVE && !CallState.announcing) {
                 hangup(msg)
             }
         }
         timeoutRunnable = r
         main.postDelayed(r, ms)
+    }
+
+    // ================= Busy / No-answer announcement =================
+
+    /** Asli phone jaisi announcement bajao, phir call khatam. */
+    private fun announceThenEnd(kind: String) {
+        if (CallState.announcing || CallState.phase == Phase.IDLE) return
+        CallState.announcing = true
+        timeoutRunnable?.let { main.removeCallbacks(it) }
+        if (kind == "noanswer") {
+            // sunne wale ka ring band ho jaye
+            try { callDoc?.update("status", "ended") } catch (_: Exception) {}
+        }
+        Announcer.play(app, kind) {
+            main.post { if (CallState.phase != Phase.IDLE) finishCall("") }
+        }
+    }
+
+    private fun scheduleBusyAnnouncement() {
+        if (busyRunnable != null || CallState.announcing) return
+        val wait = (Config.BUSY_DELAY_MS - (SystemClock.elapsedRealtime() - dialStartedAt)).coerceAtLeast(0L)
+        val r = Runnable {
+            busyRunnable = null
+            if (CallState.phase == Phase.OUTGOING) announceThenEnd("busy")
+        }
+        busyRunnable = r
+        main.postDelayed(r, wait)
     }
 
     // ================= Internet: Incoming =================
@@ -281,6 +338,7 @@ object CallManager {
 
         val doc = db().collection("calls").document(callId)
         val from = (data["from"] as? String) ?: "?"
+        // Block ya busy: asli phone ki tarah "busy" (caller ko announcement sunayi degi)
         if (CallState.phase != Phase.IDLE || Prefs.isBlocked(app, from)) {
             doc.update("status", "busy")
             return
@@ -290,6 +348,7 @@ object CallManager {
         callDoc = doc
         CallState.peerId = from
         CallState.peerName = Contacts.nameOrNull(app, from) ?: ((data["fromName"] as? String) ?: "")
+        CallState.isVideo = (data["video"] as? Boolean) == true
         pendingOffer = data["offer"] as? Map<*, *>
         CallState.phase = Phase.INCOMING
         watchDoc(doc)
@@ -300,7 +359,10 @@ object CallManager {
             acceptCall(true)
         } else {
             Ringer.start(app)
-            Notifier.incoming(app, "Incoming call", peerLabel())
+            Notifier.incoming(
+                app, "Incoming call",
+                if (CallState.isVideo) "वीडियो कॉल • ${peerLabel()}" else peerLabel()
+            )
         }
     }
 
@@ -413,10 +475,17 @@ object CallManager {
                     setRemote(SessionDescription(SessionDescription.Type.ANSWER, sdp)) {}
                 }
             }
-            when (d["status"] as? String) {
-                "ended" -> remoteEnded("कॉल खत्म हुई")
-                "busy" -> remoteEnded("नंबर व्यस्त है")
-                "declined" -> remoteEnded("कॉल अस्वीकार हुई")
+            val st = d["status"] as? String
+            when (st) {
+                "ended" -> if (!CallState.announcing) remoteEnded("कॉल खत्म हुई")
+                "busy", "declined" -> {
+                    if (isCaller && !isBt && CallState.phase == Phase.OUTGOING) {
+                        // block ya decline: asli phone jaisa "vyast hai"
+                        scheduleBusyAnnouncement()
+                    } else if (!CallState.announcing) {
+                        remoteEnded(if (st == "busy") "नंबर व्यस्त है" else "कॉल अस्वीकार हुई")
+                    }
+                }
             }
         })
     }
@@ -447,7 +516,9 @@ object CallManager {
                 s == PeerConnection.IceConnectionState.CLOSED
             ) {
                 main.post {
-                    if (CallState.phase != Phase.IDLE && !isBt) finishCall("कनेक्शन टूट गया")
+                    if (CallState.phase != Phase.IDLE && !isBt && !CallState.announcing) {
+                        finishCall("कनेक्शन टूट गया")
+                    }
                 }
             }
         }
@@ -473,7 +544,11 @@ object CallManager {
 
         override fun onDataChannel(dc: DataChannel?) {
             if (dc == null) return
-            if (dc.label() == "audio") audioDc = dc else ctlDc = dc
+            when (dc.label()) {
+                "audio" -> audioDc = dc
+                "video" -> videoDc = dc
+                else -> ctlDc = dc
+            }
             dc.registerObserver(DcObs(dc))
             checkOpen()
         }
@@ -491,7 +566,11 @@ object CallManager {
         override fun onMessage(b: DataChannel.Buffer) {
             val bytes = ByteArray(b.data.remaining())
             b.data.get(bytes)
-            if (dc.label() == "audio") onAudio(bytes) else onCtl(String(bytes))
+            when (dc.label()) {
+                "audio" -> onAudio(bytes)
+                "video" -> onVideo(bytes)
+                else -> onCtl(String(bytes))
+            }
         }
     }
 
@@ -509,6 +588,8 @@ object CallManager {
     private fun onConnected() {
         if (CallState.phase == Phase.IDLE) return
         timeoutRunnable?.let { main.removeCallbacks(it) }
+        busyRunnable?.let { main.removeCallbacks(it) }
+        busyRunnable = null
         CallState.phase = Phase.ACTIVE
         CallState.startedAt = System.currentTimeMillis()
         CallState.info = ""
@@ -568,8 +649,52 @@ object CallManager {
             msg == "REC:0" -> main.post { CallState.remoteRecording = false }
             msg == "HOLD:1" -> main.post { CallState.remoteHold = true }
             msg == "HOLD:0" -> main.post { CallState.remoteHold = false }
+            msg == "CAM:0" -> main.post { CallState.remoteFrame = null }
         }
     }
+
+    // ================= Video =================
+
+    private fun onVideo(bytes: ByteArray) {
+        if (CallState.aiHandling) return
+        if (!videoBusy.compareAndSet(false, true)) return
+        try {
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            if (bmp != null) {
+                val img = bmp.asImageBitmap()
+                main.post { CallState.remoteFrame = img }
+            }
+        } catch (_: Exception) {
+        } finally {
+            videoBusy.set(false)
+        }
+    }
+
+    /** Camera se aayi frame: apni screen par dikhao aur saamne wale ko bhejo. */
+    fun sendVideoFrame(bytes: ByteArray, bmp: Bitmap) {
+        val img = bmp.asImageBitmap()
+        main.post { CallState.localFrame = img }
+        if (CallState.phase != Phase.ACTIVE || CallState.onHold || !CallState.cameraOn) return
+        val dc = videoDc ?: return
+        if (dc.state() != DataChannel.State.OPEN) return
+        if (dc.bufferedAmount() > 200_000) return
+        try {
+            dc.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), true))
+        } catch (_: Exception) {
+        }
+    }
+
+    fun toggleCamera() {
+        CallState.cameraOn = !CallState.cameraOn
+        sendCtl(if (CallState.cameraOn) "CAM:1" else "CAM:0")
+        if (!CallState.cameraOn) CallState.localFrame = null
+    }
+
+    fun flipCamera() {
+        CallState.frontCamera = !CallState.frontCamera
+    }
+
+    // ================= Audio start / AI =================
 
     @Suppress("DEPRECATION")
     private fun startAudio() {
@@ -612,7 +737,7 @@ object CallManager {
         CallState.addLog("🔔 आपको ring किया जा रहा है")
     }
 
-    /** Owner ne uthaya: AI ruk jata hai, aap baat karte ho. */
+    /** Owner ne uthaya: AI ruk jata hai, aap baat karte ho (video ho to camera ab shuru hoga). */
     fun takeOver() {
         if (!CallState.ownerRinging) return
         stopRingback()
@@ -733,9 +858,10 @@ object CallManager {
         val dir = if (isCaller) "↗" else "↙"
         val tag = if (!isCaller && wasAi) " • AI" else ""
         val via = if (isBt) " • BT" else ""
+        val vid = if (CallState.isVideo) " • वीडियो" else ""
         val rec = if (recordedThisCall) " • 🔴" else ""
         val time = SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date())
-        Prefs.addHistory(app, "$dir ${peerLabel()} • $time • ${dur}s$tag$via$rec")
+        Prefs.addHistory(app, "$dir ${peerLabel()} • $time • ${dur}s$tag$via$vid$rec")
 
         val note = CallState.note.trim()
         if (note.isNotEmpty()) Prefs.addNote(app, "${peerLabel()} • $time\n$note")
@@ -752,6 +878,7 @@ object CallManager {
         CallState.remoteHold = false
         CallState.remoteRecording = false
         CallState.startedAt = 0L
+        CallState.announcing = false
         CallState.phase = Phase.IDLE
         if (msg.isNotBlank()) {
             try { Toast.makeText(app, msg, Toast.LENGTH_LONG).show() } catch (_: Exception) {}
@@ -764,8 +891,11 @@ object CallManager {
         stopRingback()
         Ringer.stop()
         Notifier.cancelIncoming(app)
+        try { Announcer.stop(app) } catch (_: Exception) {}
         timeoutRunnable?.let { main.removeCallbacks(it) }
         timeoutRunnable = null
+        busyRunnable?.let { main.removeCallbacks(it) }
+        busyRunnable = null
         try { agent?.stop() } catch (_: Exception) {}
         agent = null
         try { capture?.stop() } catch (_: Exception) {}
@@ -776,6 +906,7 @@ object CallManager {
         regs.clear()
         try { audioDc?.close() } catch (_: Exception) {}
         try { ctlDc?.close() } catch (_: Exception) {}
+        try { videoDc?.close() } catch (_: Exception) {}
         try {
             pc?.close()
             pc?.dispose()
@@ -784,6 +915,10 @@ object CallManager {
         pc = null
         audioDc = null
         ctlDc = null
+        videoDc = null
+        CallState.remoteFrame = null
+        CallState.localFrame = null
+        main.post { VideoCapture.stop() }
         val l = btLink
         btLink = null
         try { l?.closeGracefully() } catch (_: Exception) {}
