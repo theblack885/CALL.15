@@ -863,10 +863,6 @@ object CallManager {
         val time = SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date())
         Prefs.addHistory(app, "$dir ${peerLabel()} • $time • ${dur}s$tag$via$vid$rec")
 
-        val note = CallState.note.trim()
-        if (note.isNotEmpty()) Prefs.addNote(app, "${peerLabel()} • $time\n$note")
-        CallState.note = ""
-
         if (!isBt) {
             try { callDoc?.update("status", "ended") } catch (_: Exception) {}
         }
